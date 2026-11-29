@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إنشاء حساب - LQG Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-lg p-8 rounded-3xl space-y-5">
+        <div class="text-center space-y-2">
+            <h1 class="text-2xl font-black bg-gradient-to-r from-sky-400 to-emerald-400 bg-clip-text text-transparent">إنشاء حساب جديد</h1>
+            <p class="text-sm text-slate-400">اختر الدور المناسب — بدون صلاحية مدير النظام</p>
+        </div>
+        <div id="reg-error" class="hidden bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs rounded-xl px-4 py-3"></div>
+        <div id="reg-ok" class="hidden bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs rounded-xl px-4 py-3"></div>
+        <div class="space-y-3">
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">الاسم الكامل</label>
+                <input id="full_name" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm" placeholder="مثال: أحمد محمد">
+            </div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">اسم المستخدم</label>
+                <input id="username" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm" placeholder="لاتيني بدون مسافات">
+            </div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">البريد (اختياري)</label>
+                <input id="email" type="email" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">نوع المستخدم / الدور</label>
+                <select id="role_name" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm"></select>
+            </div>
+            <div id="profile-extra" class="grid grid-cols-1 md:grid-cols-2 gap-2"></div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">كلمة المرور الخاصة بك</label>
+                <input id="password" type="password" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm">
+            </div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">تأكيد كلمة المرور</label>
+                <input id="password2" type="password" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm">
+            </div>
+            <button onclick="doRegister()" class="w-full glow-button text-white font-bold py-3 rounded-xl">إنشاء الحساب</button>
+            <p class="text-center text-xs text-slate-500">
+                لديك حساب؟ <a href="login.html" class="text-sky-400">تسجيل الدخول</a>
+            </p>
+            <p class="text-[11px] text-amber-400/90 text-center">حساب المدير يُنشأ فقط من لوحة المدير بعد الدخول كـ Admin</p>
+        </div>
+    </div>
+<script src="js/main.js"></script>
+<script>
+const ROLE_LABELS = {
+    Researcher: "باحث",
+    Student: "طالب",
+    Operator: "مشغّل تصوير",
+    Supervisor: "مشرف قسم",
+    Guest: "زائر (قراءة)"
+};
+
+async function loadRoles() {
+    const data = await apiGet("/api/auth/roles");
+    const sel = document.getElementById("role_name");
+    sel.innerHTML = "";
+    (data.roles || []).forEach(r => {
+        sel.innerHTML += `<option value="${r.RoleName}">${ROLE_LABELS[r.RoleName] || r.RoleName} — ${r.Description || ""}</option>`;
+    });
+    sel.onchange = renderExtra;
+    renderExtra();
+}
+
+function renderExtra() {
+    const role = document.getElementById("role_name").value;
+    const box = document.getElementById("profile-extra");
+    if (role === "Researcher") {
+        box.innerHTML = `
+            <input id="institution" placeholder="المؤسسة" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+            <input id="affiliation" placeholder="الانتماء / المجموعة" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">`;
+    } else if (role === "Student") {
+        box.innerHTML = `
+            <input id="department" placeholder="القسم" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+            <input id="study_level" placeholder="المستوى الدراسي" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">`;
+    } else if (role === "Operator") {
+        box.innerHTML = `<input id="license_no" placeholder="رقم الترخيص" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm md:col-span-2">`;
+    } else if (role === "Supervisor") {
+        box.innerHTML = `<input id="department" placeholder="القسم" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm md:col-span-2">`;
+    } else {
+        box.innerHTML = "";
+    }
+}
+
+function val(id) {
+    const el = document.getElementById(id);
+    return el ? el.value.trim() : "";
+}
+
+async function doRegister() {
+    const err = document.getElementById("reg-error");
+    const ok = document.getElementById("reg-ok");
+    err.classList.add("hidden");
+    ok.classList.add("hidden");
+    if (val("password") !== val("password2")) {
+        err.textContent = "كلمتا المرور غير متطابقتين";
+        err.classList.remove("hidden");
+        return;
+    }
+    try {
+        const data = await apiPost("/api/auth/register", {
+            full_name: val("full_name"),
+            username: val("username"),
+            email: val("email"),
+            role_name: val("role_name"),
+            password: val("password"),
+            institution: val("institution"),
+            affiliation: val("affiliation"),
+            department: val("department"),
+            study_level: val("study_level"),
+            license_no: val("license_no")
+        });
+        ok.textContent = `تم إنشاء الحساب (@${data.user.username}) بدور ${data.user.role_name}. يمكنك تسجيل الدخول الآن.`;
+        ok.classList.remove("hidden");
+        setTimeout(() => { window.location.href = "login.html"; }, 1600);
+    } catch (e) {
+        err.textContent = e.message;
+        err.classList.remove("hidden");
+    }
+}
+
+window.onload = () => {
+    if (window.location.protocol === "file:") {
+        document.getElementById("reg-error").textContent = "افتح عبر http://127.0.0.1:8000/register.html";
+        document.getElementById("reg-error").classList.remove("hidden");
+        return;
+    }
+    loadRoles().catch(e => {
+        document.getElementById("reg-error").textContent = e.message;
+        document.getElementById("reg-error").classList.remove("hidden");
+    });
+};
+</script>
+</body>
+</html>

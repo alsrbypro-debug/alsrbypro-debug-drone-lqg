@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تشغيل المحاكاة - Webots / Numeric</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 space-y-4">
+            <div class="glass-panel p-5 rounded-2xl space-y-4">
+                <h2 class="font-bold border-b border-slate-700 pb-2">واجهة تشغيل المحاكاة</h2>
+
+                <div>
+                    <label class="text-xs text-slate-400">محرك المحاكاة</label>
+                    <select id="engine" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                        <option value="webots">Webots 3D (حقيقي)</option>
+                        <option value="numeric">رقمي LQG (سريع)</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="text-xs text-slate-400">اسم التجربة</label>
+                    <input id="exp_name" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" value="تجربة تحويم LQG">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">إصدار الطائرة (من DB)</label>
+                    <select id="version_select" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm"></select>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">إعداد LQG (من DB)</label>
+                    <select id="setting_select" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm"></select>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">Z المستهدف: <span id="zVal" class="text-sky-400">3.0m</span></label>
+                    <input type="range" id="targetZ" min="1" max="20" step="0.5" value="3" class="w-full accent-sky-400"
+                           oninput="onTargetChange(this.value)">
+                </div>
+                <div class="grid grid-cols-2 gap-2" id="numeric-only">
+                    <div>
+                        <label class="text-xs text-slate-400">الزمن T</label>
+                        <input id="timeSpan" type="number" value="5" step="0.5" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm">
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-400">dt</label>
+                        <input id="dt" type="number" value="0.01" step="0.01" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm">
+                    </div>
+                </div>
+                <div class="space-y-2 border border-slate-800 rounded-xl p-3">
+                    <p class="text-xs text-slate-300 font-medium">اضطرابات (رياح / عشوائي)</p>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input id="wind_x" type="number" step="0.1" value="0" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="wx">
+                        <input id="wind_y" type="number" step="0.1" value="0" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="wy">
+                        <input id="wind_z" type="number" step="0.1" value="0" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="wz">
+                    </div>
+                    <label class="flex items-center gap-2 text-xs text-slate-400">
+                        <input id="rand_dist" type="checkbox" class="accent-amber-400"> اضطراب عشوائي إضافي
+                    </label>
+                </div>
+
+                <button id="btn-start" onclick="startSim()" class="w-full glow-button text-white font-bold py-3 rounded-xl">تشغيل المحاكاة</button>
+                <button id="btn-stop" onclick="stopWebots()" class="w-full border border-rose-500/40 text-rose-300 font-bold py-2.5 rounded-xl">إيقاف Webots وحفظ</button>
+                <p id="sim-msg" class="text-xs text-slate-400"></p>
+                <p class="text-[11px] text-amber-400 leading-relaxed">بعد التشغيل: داخل Webots اضغط ▶ إن كانت متوقفة. الارتفاع الافتراضي 3م والكاميرا أمامية لعرض البيئة.</p>
+            </div>
+        </div>
+
+        <div class="lg:col-span-8 space-y-4">
+            <div class="grid grid-cols-3 gap-3">
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">ExperimentID</p><p id="out-id" class="font-bold text-sky-400">-</p></div>
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">الارتفاع الحالي</p><p id="out-alt" class="font-bold text-amber-400">-</p></div>
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">الحالة</p><p id="out-status" class="font-bold text-emerald-400">جاهز</p></div>
+            </div>
+
+            <div class="glass-panel p-3 rounded-2xl">
+                <div class="flex justify-between items-center mb-2 px-2">
+                    <h3 class="text-sm font-bold text-slate-200">مشهد Webots 3D (بث الكاميرا)</h3>
+                    <span id="stream-badge" class="text-[11px] text-slate-500">offline</span>
+                </div>
+                <div class="bg-black/40 rounded-xl overflow-hidden flex items-center justify-center min-h-[220px]">
+                    <img id="webots-view" alt="Webots stream" class="max-w-full max-h-[320px] object-contain hidden">
+                    <p id="stream-placeholder" class="text-xs text-slate-500 p-6 text-center">اضغط تشغيل Webots لعرض المشهد هنا.<br>ستفتح نافذة Webots أيضًا على سطح المكتب.</p>
+                </div>
+            </div>
+
+            <div class="glass-panel p-5 rounded-2xl h-56"><canvas id="posChart"></canvas></div>
+            <div class="glass-panel p-5 rounded-2xl h-48"><canvas id="uChart"></canvas></div>
+        </div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+let posChart, uChart, telemetryTimer = null, liveZ = [], liveZh = [], liveU = [], liveT = [];
+
+function initCharts() {
+    posChart = new Chart(document.getElementById("posChart"), {
+        type: "line",
+        data: { labels: [], datasets: [
+            { label: "Z", borderColor: "#38bdf8", data: [], pointRadius: 0, borderWidth: 2 },
+            { label: "Z_hat", borderColor: "#f59e0b", data: [], borderDash: [4,4], pointRadius: 0, borderWidth: 2 }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#94a3b8" } } },
+            scales: { x: { ticks: { color: "#64748b" } }, y: { ticks: { color: "#64748b" } } } }
+    });
+    uChart = new Chart(document.getElementById("uChart"), {
+        type: "line",
+        data: { labels: [], datasets: [{ label: "U vertical", borderColor: "#10b981", data: [], pointRadius: 0, borderWidth: 2 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#94a3b8" } } },
+            scales: { x: { ticks: { color: "#64748b" } }, y: { ticks: { color: "#64748b" } } } }
+    });
+}
+
+function onTargetChange(v) {
+    document.getElementById("zVal").innerText = v + "m";
+    if (document.getElementById("engine").value === "webots") {
+        apiPost("/api/webots/command", { target_z: parseFloat(v) }).catch(() => {});
+    }
+}
+
+async function loadSelectors() {
+    const models = await apiGet("/api/aircraft/models");
+    const settings = await apiGet("/api/controller/settings");
+    const sel = getSelection();
+    const vSel = document.getElementById("version_select");
+    const sSel = document.getElementById("setting_select");
+    vSel.innerHTML = `<option value="">افتراضي</option>`;
+    models.models.forEach(m => m.versions.forEach(v => {
+        vSel.innerHTML += `<option value="${v.aircraft_version_id}">${m.model_name} / ${v.version_name}</option>`;
+    }));
+    sSel.innerHTML = `<option value="">افتراضي</option>`;
+    settings.settings.forEach(s => {
+        sSel.innerHTML += `<option value="${s.controller_setting_id}">#${s.controller_setting_id} ${s.setting_name}</option>`;
+    });
+    if (sel.aircraft_version_id) vSel.value = sel.aircraft_version_id;
+    if (sel.controller_setting_id) sSel.value = sel.controller_setting_id;
+}
+
+function updateLiveCharts() {
+    const n = liveT.length;
+    const start = Math.max(0, n - 300);
+    posChart.data.labels = liveT.slice(start);
+    posChart.data.datasets[0].data = liveZ.slice(start);
+    posChart.data.datasets[1].data = liveZh.slice(start);
+    posChart.update("none");
+    uChart.data.labels = liveT.slice(start);
+    uChart.data.datasets[0].data = liveU.slice(start);
+    uChart.update("none");
+}
+
+async function pollTelemetry() {
+    try {
+        const st = await apiGet("/api/webots/telemetry");
+        const t = st.telemetry || {};
+        if (t.altitude != null) {
+            document.getElementById("out-alt").innerText = Number(t.altitude).toFixed(2) + " m";
+            document.getElementById("out-status").innerText = t.status || (st.controller_connected ? "متصل" : "انتظار Controller");
+            liveT.push(Number(t.t || liveT.length * 0.05).toFixed(2));
+            liveZ.push(t.altitude);
+            liveZh.push(t.z_hat ?? t.altitude);
+            liveU.push((t.u && t.u[0]) || 0);
+            updateLiveCharts();
+        } else if (st.controller_connected) {
+            document.getElementById("out-status").innerText = "متصل — بانتظار تيليمتری";
+        }
+        const live = st.has_frame || st.controller_running;
+        const badge = st.has_frame
+            ? "بث مباشر"
+            : (st.controller_running || st.controller_connected
+                ? "المتحكم يعمل — بانتظار صورة"
+                : (st.running || st.webots_alive ? "Webots مفتوح — اضغط ▶" : "offline"));
+        document.getElementById("stream-badge").innerText = badge;
+        document.getElementById("stream-badge").className = live
+            ? "text-[11px] text-emerald-400" : "text-[11px] text-amber-400";
+        if ((st.has_frame || st.controller_connected || st.controller_running || st.webots_alive)
+            && document.getElementById("webots-view").classList.contains("hidden")) {
+            startStream();
+        }
+        if (st.has_frame) {
+            // keep placeholder hidden once frames exist
+            document.getElementById("stream-placeholder").classList.add("hidden");
+            document.getElementById("webots-view").classList.remove("hidden");
+        }
+    } catch {}
+}
+
+let _simCamPoll = null;
+function startStream() {
+    const img = document.getElementById("webots-view");
+    const ph = document.getElementById("stream-placeholder");
+    // JPEG polling — يعمل في المتصفح وفي شاشة GCS (Qt)
+    const tick = () => { img.src = `${API_URL}/api/webots/frame.jpg?ts=${Date.now()}`; };
+    tick();
+    if (!_simCamPoll) _simCamPoll = setInterval(tick, 120);
+    img.classList.remove("hidden");
+    ph.classList.add("hidden");
+    img.onerror = () => {};
+}
+
+async function startWebots() {
+    const z = parseFloat(document.getElementById("targetZ").value);
+    document.getElementById("out-status").innerText = "تشغيل Webots...";
+    document.getElementById("sim-msg").innerText =
+        "جاري فتح Webots وربط المتحكم (قد يستغرق حتى 25 ثانية). لا تغلق النافذة...";
+    liveT = []; liveZ = []; liveZh = []; liveU = [];
+    try {
+        await apiPost("/api/webots/reconnect", {});
+    } catch (e) {
+        document.getElementById("sim-msg").textContent =
+            "السيرفر غير شغّال على :8000 — شغّل start_gcs.bat أو start_server.bat أولاً. " + e.message;
+        document.getElementById("out-status").innerText = "فشل السيرفر";
+        return;
+    }
+    const data = await apiPost("/api/webots/start", {
+        target_z: z,
+        experiment_name: document.getElementById("exp_name").value,
+        user_name: getSession()?.UserName || "researcher"
+    });
+    if (data.last_error) {
+        document.getElementById("sim-msg").textContent = data.last_error;
+        document.getElementById("out-status").innerText = "فشل";
+        return;
+    }
+    const live = data.controller_live || data.controller_running || data.controller_connected || data.has_frame;
+    document.getElementById("out-status").innerText = live
+        ? "متصل"
+        : (data.webots_alive ? "Webots مفتوح — Reload World" : "غير حي");
+    document.getElementById("sim-msg").innerText = data.hint
+        || (live
+            ? "تم الربط. البث يظهر أدناه والطائرة تقلع تلقائياً."
+            : "Webots فُتح لكن المتحكم لم يبدأ. داخل Webots: File → Reload World ثم انتظر.");
+    startStream();
+    if (telemetryTimer) clearInterval(telemetryTimer);
+    telemetryTimer = setInterval(pollTelemetry, 400);
+    // Keep polling until live
+    if (!live) {
+        let tries = 0;
+        const waitLive = setInterval(async () => {
+            tries += 1;
+            try {
+                const s = await apiGet("/api/webots/telemetry");
+                if (s.has_frame || s.controller_running || s.controller_connected) {
+                    document.getElementById("out-status").innerText = "متصل";
+                    document.getElementById("sim-msg").innerText = "تم ربط Webots بنجاح.";
+                    document.getElementById("stream-badge").innerText = s.has_frame ? "بث مباشر" : "متصل";
+                    clearInterval(waitLive);
+                } else if (tries > 40) {
+                    document.getElementById("sim-msg").innerText =
+                        "لم يظهر المتحكم. داخل Webots اضغط Reload World. إن فشل افتح webots/runtime/controller_boot.log";
+                    clearInterval(waitLive);
+                }
+            } catch {}
+        }, 500);
+    }
+}
+
+async function stopWebots() {
+    document.getElementById("out-status").innerText = "إيقاف...";
+    const data = await apiPost(`/api/webots/stop?save=true&user_name=${encodeURIComponent(getSession()?.UserName || "researcher")}&experiment_name=${encodeURIComponent(document.getElementById("exp_name").value)}`, {});
+    if (telemetryTimer) clearInterval(telemetryTimer);
+    document.getElementById("out-id").innerText = data.experiment_id ? "#" + data.experiment_id : "-";
+    document.getElementById("out-status").innerText = "متوقف";
+    document.getElementById("sim-msg").innerHTML = data.experiment_id
+        ? `تم الحفظ. <a class="text-sky-400" href="charts.html?id=${data.experiment_id}">عرض الرسوم</a>`
+        : "توقفت الجلسة";
+    document.getElementById("stream-badge").innerText = "offline";
+}
+
+async function runNumeric() {
+    const cfg = getLabConfig();
+    const targetZ = parseFloat(document.getElementById("targetZ").value);
+    const versionId = document.getElementById("version_select").value;
+    const settingId = document.getElementById("setting_select").value;
+    const payload = {
+        drone: cfg.drone,
+        lqg: { drone: cfg.drone, ...cfg.lqg },
+        time_span: parseFloat(document.getElementById("timeSpan").value),
+        dt: parseFloat(document.getElementById("dt").value),
+        x_ref: [0,0,targetZ,0,0,0,0,0,0,0,0,0],
+        save: true,
+        experiment_name: document.getElementById("exp_name").value,
+        user_name: getSession()?.UserName || "researcher",
+        aircraft_version_id: versionId ? parseInt(versionId) : null,
+        controller_setting_id: settingId ? parseInt(settingId) : null,
+        wind: [
+            parseFloat(document.getElementById("wind_x").value) || 0,
+            parseFloat(document.getElementById("wind_y").value) || 0,
+            parseFloat(document.getElementById("wind_z").value) || 0
+        ],
+        inject_random_disturbance: document.getElementById("rand_dist").checked,
+        disturbance_scale: 1.2
+    };
+    const data = await apiPost("/api/simulation/run", payload);
+    posChart.data.labels = data.time;
+    posChart.data.datasets[0].data = data.states_true.map(s => s[2]);
+    posChart.data.datasets[1].data = data.states_estimated.map(s => s[2]);
+    posChart.update();
+    uChart.data.labels = data.time;
+    uChart.data.datasets[0].data = data.control_inputs.map(u => u[0]);
+    uChart.update();
+    document.getElementById("out-id").innerText = "#" + data.experiment_id;
+    document.getElementById("out-alt").innerText = data.states_true.at(-1)[2].toFixed(2) + " m";
+    document.getElementById("out-status").innerText = "محفوظ";
+    document.getElementById("sim-msg").innerHTML = `<a class="text-sky-400" href="charts.html?id=${data.experiment_id}">عرض الرسوم</a>`;
+}
+
+async function startSim() {
+    const msg = document.getElementById("sim-msg");
+    try {
+        if (document.getElementById("engine").value === "webots") {
+            await startWebots();
+        } else {
+            await runNumeric();
+        }
+    } catch (e) {
+        msg.textContent = e.message;
+        document.getElementById("out-status").innerText = "فشل";
+    }
+}
+
+window.onload = async () => {
+    renderHeader("simulation");
+    initCharts();
+    try { await loadSelectors(); } catch (e) { document.getElementById("sim-msg").textContent = e.message; }
+    // إن كان Webots يعمل مسبقاً: اربط البث تلقائياً
+    try {
+        const st = await apiGet("/api/webots/telemetry");
+        if (st.running || st.webots_alive || st.controller_connected || st.controller_running || st.has_frame) {
+            startStream();
+            if (telemetryTimer) clearInterval(telemetryTimer);
+            telemetryTimer = setInterval(pollTelemetry, 400);
+            document.getElementById("sim-msg").textContent = st.has_frame
+                ? "تم ربط بث Webots (صورة مباشرة)."
+                : "Webots/المتحكم — اضغط ▶ داخل Webots حتى يظهر البث.";
+        }
+        setInterval(async () => {
+            try {
+                const s = await apiGet("/api/webots/telemetry");
+                if (s.controller_connected || s.controller_running || s.has_frame || s.webots_alive) {
+                    const img = document.getElementById("webots-view");
+                    if (img.classList.contains("hidden") || !img.src.includes("frame.jpg")) startStream();
+                    document.getElementById("stream-badge").innerText = s.has_frame
+                        ? "بث مباشر"
+                        : (s.controller_running || s.controller_connected ? "بانتظار صورة — ▶ في Webots" : "offline");
+                    document.getElementById("stream-badge").className = s.has_frame
+                        ? "text-[11px] text-emerald-400"
+                        : "text-[11px] text-amber-400";
+                }
+            } catch {}
+        }, 3000);
+    } catch {}
+};
+</script>
+</body>
+</html>

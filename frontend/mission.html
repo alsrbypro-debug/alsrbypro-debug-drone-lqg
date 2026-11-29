@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مخطط المهام — Mission Planner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .map-grid {
+            background-image:
+                linear-gradient(rgba(56,189,248,0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56,189,248,0.08) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-4 space-y-3">
+            <div class="glass-panel p-4 rounded-2xl space-y-3">
+                <h2 class="font-bold border-b border-slate-700 pb-2">إنشاء مهمة</h2>
+                <input id="mname" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm" value="mission_scan">
+                <input id="takeoffZ" type="number" step="0.5" value="3" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="ارتفاع الإقلاع">
+                <button onclick="createMission()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl">إنشاء</button>
+                <select id="missionSel" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm"></select>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="startM()" class="border border-emerald-500/40 text-emerald-300 rounded-xl py-2 text-sm">Start</button>
+                    <button onclick="apiPost('/api/missions/pause',{}).then(refresh)" class="border border-amber-500/40 text-amber-300 rounded-xl py-2 text-sm">Pause</button>
+                    <button onclick="apiPost('/api/missions/resume',{}).then(refresh)" class="border border-sky-500/40 text-sky-300 rounded-xl py-2 text-sm">Resume</button>
+                    <button onclick="apiPost('/api/missions/abort',{}).then(refresh)" class="border border-rose-500/40 text-rose-300 rounded-xl py-2 text-sm">Abort</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="apiPost('/api/rtl',{}).then(refresh)" class="border border-amber-500/30 rounded-xl py-2 text-xs">RTL</button>
+                    <button onclick="apiPost('/api/emergency_stop',{}).then(refresh)" class="border border-rose-500/40 rounded-xl py-2 text-xs">E-Stop</button>
+                    <button onclick="saveM()" class="border border-slate-600 rounded-xl py-2 text-xs">Save</button>
+                    <button onclick="apiPost('/api/sim/start',{target_z:3}).then(refresh)" class="border border-slate-600 rounded-xl py-2 text-xs">Soft-Sim</button>
+                </div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">إضافة نقطة طريق</h3>
+                <div class="grid grid-cols-2 gap-2 text-sm">
+                    <input id="wx" type="number" step="0.5" value="5" class="bg-slate-900 border border-slate-700 rounded-lg p-2" placeholder="x">
+                    <input id="wy" type="number" step="0.5" value="0" class="bg-slate-900 border border-slate-700 rounded-lg p-2" placeholder="y">
+                    <input id="wz" type="number" step="0.5" value="3" class="bg-slate-900 border border-slate-700 rounded-lg p-2" placeholder="z">
+                    <input id="wpr" type="number" value="1" class="bg-slate-900 border border-slate-700 rounded-lg p-2" placeholder="priority">
+                </div>
+                <button onclick="addWp()" class="mt-2 w-full border border-sky-500/40 text-sky-300 rounded-xl py-2 text-sm">إضافة Waypoint</button>
+            </div>
+        </div>
+        <div class="lg:col-span-8 space-y-3">
+            <div class="glass-panel p-4 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">خريطة المهمة (انقر للإضافة)</h3>
+                <div id="map" class="relative map-grid h-80 rounded-xl border border-slate-700 bg-slate-950/70 cursor-crosshair"></div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">حالة المهام</h3>
+                <pre id="box" class="text-xs text-slate-300 max-h-56 overflow-auto">-</pre>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+requireAuth("mission");
+renderAppShell("mission");
+const RANGE = 40;
+let currentMission = null;
+
+function worldToPx(x,y,el){return{left:((x+RANGE)/(2*RANGE))*el.clientWidth, top:((RANGE-y)/(2*RANGE))*el.clientHeight};}
+function pxToWorld(px,py,el){return{x:(px/el.clientWidth)*2*RANGE-RANGE, y:RANGE-(py/el.clientHeight)*2*RANGE};}
+
+document.getElementById("map").addEventListener("click", async (e) => {
+    if (!currentMission) { alert("أنشئ مهمة أولاً"); return; }
+    const map = e.currentTarget;
+    const rect = map.getBoundingClientRect();
+    const w = pxToWorld(e.clientX-rect.left, e.clientY-rect.top, map);
+    await apiPost("/api/missions/waypoint", {
+        mission_id: currentMission, x: w.x, y: w.y, z: parseFloat(document.getElementById("wz").value||3), priority: 1
+    });
+    refresh();
+});
+
+async function createMission() {
+    const m = await apiPost("/api/missions/create", {
+        name: document.getElementById("mname").value,
+        takeoff_z: parseFloat(document.getElementById("takeoffZ").value)
+    });
+    currentMission = m.id;
+    await refresh();
+}
+
+async function addWp() {
+    if (!currentMission) return alert("أنشئ مهمة أولاً");
+    await apiPost("/api/missions/waypoint", {
+        mission_id: currentMission,
+        x: parseFloat(document.getElementById("wx").value),
+        y: parseFloat(document.getElementById("wy").value),
+        z: parseFloat(document.getElementById("wz").value),
+        priority: parseInt(document.getElementById("wpr").value||0)
+    });
+    refresh();
+}
+
+async function startM() {
+    if (!currentMission) return;
+    await apiPost("/api/missions/start", { mission_id: currentMission });
+    refresh();
+}
+
+async function saveM() {
+    if (!currentMission) return;
+    const r = await apiPost("/api/missions/save", { mission_id: currentMission });
+    alert("Saved: " + r.path);
+}
+
+async function refresh() {
+    const st = await apiGet("/api/missions");
+    const nav = await apiGet("/api/navigation");
+    document.getElementById("box").textContent = JSON.stringify({missions: st, navigation: nav}, null, 2);
+    const sel = document.getElementById("missionSel");
+    const missions = st.missions || [];
+    sel.innerHTML = missions.map(m => `<option value="${m.id}">${m.name} (${m.status})</option>`).join("");
+    if (currentMission) sel.value = currentMission;
+    sel.onchange = () => { currentMission = sel.value; };
+    if (!currentMission && missions[0]) currentMission = missions[0].id;
+
+    const map = document.getElementById("map");
+    map.innerHTML = "";
+    (nav.trajectory?.points || []).forEach(p => {
+        const d = document.createElement("div");
+        d.className = "absolute w-2.5 h-2.5 rounded-full bg-sky-400";
+        const pos = worldToPx(p.x, p.y, map);
+        d.style.left = pos.left+"px"; d.style.top = pos.top+"px";
+        d.style.transform = "translate(-50%,-50%)";
+        map.appendChild(d);
+    });
+    (nav.obstacles || []).forEach(o => {
+        const d = document.createElement("div");
+        d.className = "absolute rounded-full border border-rose-400/60 bg-rose-500/20";
+        const pos = worldToPx(o.x, o.y, map);
+        const px = (o.radius / (2*RANGE)) * map.clientWidth * 2;
+        d.style.width = px+"px"; d.style.height = px+"px";
+        d.style.left = pos.left+"px"; d.style.top = pos.top+"px";
+        d.style.transform = "translate(-50%,-50%)";
+        map.appendChild(d);
+    });
+}
+
+refresh();
+setInterval(() => refresh().catch(()=>{}), 1000);
+</script>
+</body>
+</html>

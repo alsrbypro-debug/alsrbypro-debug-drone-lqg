@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>محاكاة البيئة — Environment</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-5xl mx-auto">
+    <div id="app-header"></div>
+    <div class="glass-panel p-5 rounded-2xl space-y-4">
+        <h2 class="font-bold text-lg border-b border-slate-700 pb-2">التحكم البيئي أثناء التشغيل</h2>
+        <p class="text-sm text-slate-400">
+            البيئات الأربع مفصولة في خريطة Webots (ليست فوق بعض): مستوية / تلال / حضرية / صحراوية.
+            عند اختيار تضاريس تُنقل الطائرة إلى مركز المنطقة وتُقيَّد داخل جدرانها.
+            <span class="text-amber-300">بعد تحديث العالم:</span> Webots → Reload world → ▶ ثم اختر التضاريس من GCS.
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div><label class="text-xs text-slate-400">رياح X</label><input id="wx" type="range" min="-5" max="5" step="0.1" value="0" class="w-full" oninput="live()"><span id="wxv" class="text-xs text-sky-300">0</span></div>
+            <div><label class="text-xs text-slate-400">رياح Y</label><input id="wy" type="range" min="-5" max="5" step="0.1" value="0" class="w-full" oninput="live()"><span id="wyv" class="text-xs text-sky-300">0</span></div>
+            <div><label class="text-xs text-slate-400">رياح Z</label><input id="wz" type="range" min="-2" max="2" step="0.1" value="0" class="w-full" oninput="live()"><span id="wzv" class="text-xs text-sky-300">0</span></div>
+            <div><label class="text-xs text-slate-400">مطر</label><input id="rain" type="range" min="0" max="1" step="0.05" value="0" class="w-full" oninput="live()"></div>
+            <div><label class="text-xs text-slate-400">ضباب</label><input id="fog" type="range" min="0" max="1" step="0.05" value="0" class="w-full" oninput="live()"></div>
+            <div><label class="text-xs text-slate-400">ثلج</label><input id="snow" type="range" min="0" max="1" step="0.05" value="0" class="w-full" oninput="live()"></div>
+            <div><label class="text-xs text-slate-400">غبار</label><input id="dust" type="range" min="0" max="1" step="0.05" value="0" class="w-full" oninput="live()"></div>
+            <div><label class="text-xs text-slate-400">إضاءة</label><input id="lighting" type="range" min="0" max="1" step="0.05" value="1" class="w-full" oninput="live()"></div>
+            <div><label class="text-xs text-slate-400">وقت اليوم (ساعة)</label><input id="tod" type="range" min="0" max="24" step="0.5" value="12" class="w-full" oninput="live()"></div>
+            <div><label class="text-xs text-slate-400">درجة الحرارة</label><input id="temp" type="number" value="25" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2"></div>
+            <div><label class="text-xs text-slate-400">احتكاك السطح</label><input id="fric" type="number" step="0.1" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2"></div>
+            <div><label class="text-xs text-slate-400">التضاريس (تظهر في Webots)</label>
+                <select id="terrain" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2" onchange="apply()">
+                    <option value="flat">مستوية — رملية</option>
+                    <option value="hilly">تلال — عشب + صخور</option>
+                    <option value="urban">حضرية — رصيف + مبانٍ</option>
+                    <option value="desert">صحراوية — رمل + صخور</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-slate-700 overflow-hidden">
+            <canvas id="terrainPreview" width="900" height="180" class="w-full bg-slate-950"></canvas>
+            <div id="syncBadge" class="text-xs px-3 py-2 bg-slate-900/80 text-slate-400">حالة المزامنة: —</div>
+        </div>
+
+        <div class="flex flex-wrap gap-2">
+            <button onclick="apply()" class="glow-button text-white px-5 py-2 rounded-xl font-bold">تطبيق على البيئة + Webots</button>
+            <button onclick="disturb()" class="border border-amber-500/40 text-amber-300 px-5 py-2 rounded-xl">اضطراب عشوائي</button>
+            <div>
+                <label class="text-xs text-slate-400">نموذج الديناميكا</label>
+                <select id="dynMode" class="bg-slate-900 border border-slate-700 rounded-xl p-2 text-sm" onchange="setDyn(this.value)">
+                    <option value="linear">Linear / State-Space</option>
+                    <option value="nonlinear">Nonlinear</option>
+                </select>
+            </div>
+        </div>
+        <pre id="out" class="text-xs text-slate-300 bg-black/30 rounded-xl p-3 max-h-64 overflow-auto">-</pre>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+requireAuth("environment");
+renderAppShell("environment");
+let timer = null;
+
+const TERRAIN_THEME = {
+    flat:   { ground: "#c2a46a", accent: "#8a7348", label: "مستوية", props: "أشجار" },
+    hilly:  { ground: "#4f7a3e", accent: "#6b5a45", label: "تلال", props: "عشب + صخور" },
+    urban:  { ground: "#6b7280", accent: "#94a3b8", label: "حضرية", props: "رصيف + مبانٍ" },
+    desert: { ground: "#d4a574", accent: "#a67c52", label: "صحراوية", props: "رمل + صخور" },
+};
+
+function drawPreview(terrain, fog) {
+    const c = document.getElementById("terrainPreview");
+    const ctx = c.getContext("2d");
+    const t = TERRAIN_THEME[terrain] || TERRAIN_THEME.flat;
+    const w = c.width, h = c.height;
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "#87b7e0");
+    g.addColorStop(0.55, t.ground);
+    g.addColorStop(1, t.accent);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    if (terrain === "hilly" || terrain === "desert") {
+        for (let i = 0; i < 6; i++) {
+            const x = 80 + i * 130;
+            const peak = 70 + (i % 3) * 18;
+            ctx.beginPath();
+            ctx.moveTo(x - 50, h);
+            ctx.lineTo(x, h - peak);
+            ctx.lineTo(x + 55, h);
+            ctx.fill();
+        }
+    }
+    if (terrain === "urban") {
+        for (let i = 0; i < 8; i++) {
+            const x = 60 + i * 100;
+            const bh = 40 + (i % 4) * 22;
+            ctx.fillRect(x, h - bh - 20, 55, bh);
+        }
+    }
+    if (terrain === "flat" || terrain === "hilly") {
+        ctx.fillStyle = "#2f5e2a";
+        for (let i = 0; i < 5; i++) {
+            const x = 100 + i * 150;
+            ctx.beginPath();
+            ctx.moveTo(x, h - 30);
+            ctx.lineTo(x + 12, h - 70);
+            ctx.lineTo(x + 24, h - 30);
+            ctx.fill();
+        }
+    }
+    if (fog > 0.05) {
+        ctx.fillStyle = `rgba(200,210,220,${0.15 + fog * 0.55})`;
+        ctx.fillRect(0, 0, w, h);
+    }
+    ctx.fillStyle = "rgba(15,23,42,0.75)";
+    ctx.fillRect(16, 16, 260, 44);
+    ctx.fillStyle = "#e2e8f0";
+    ctx.font = "16px Segoe UI, Tahoma, sans-serif";
+    ctx.fillText(`التضاريس: ${t.label} — ${t.props}`, 28, 44);
+}
+
+function live() {
+    document.getElementById("wxv").textContent = document.getElementById("wx").value;
+    document.getElementById("wyv").textContent = document.getElementById("wy").value;
+    document.getElementById("wzv").textContent = document.getElementById("wz").value;
+    drawPreview(terrain.value, parseFloat(fog.value));
+    clearTimeout(timer);
+    timer = setTimeout(apply, 250);
+}
+
+function setSyncBadge(r) {
+    const el = document.getElementById("syncBadge");
+    if (r.webots_synced) {
+        el.className = "text-xs px-3 py-2 bg-emerald-950/60 text-emerald-300";
+        el.textContent = "Webots: تمت مزامنة التضاريس/الطقس ✓ — انظر نافذة المحاكي";
+    } else if (r.webots_connected === false) {
+        el.className = "text-xs px-3 py-2 bg-amber-950/50 text-amber-300";
+        el.textContent = "Soft-Sim فقط — Webots غير متصل. من GCS اختر Webots 3D ثم ▶ وأعد التطبيق";
+    } else {
+        el.className = "text-xs px-3 py-2 bg-slate-900/80 text-slate-400";
+        el.textContent = r.hint || "تم الحفظ";
+    }
+}
+
+async function apply() {
+    const body = {
+        wind: [parseFloat(wx.value), parseFloat(wy.value), parseFloat(wz.value)],
+        rain: parseFloat(rain.value), fog: parseFloat(fog.value), snow: parseFloat(snow.value),
+        dust: parseFloat(dust.value), lighting: parseFloat(lighting.value),
+        time_of_day_h: parseFloat(tod.value), temperature_c: parseFloat(temp.value),
+        surface_friction: parseFloat(fric.value), terrain: terrain.value
+    };
+    drawPreview(terrain.value, parseFloat(fog.value));
+    const r = await apiPost("/api/environment", body);
+    setSyncBadge(r);
+    document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+}
+async function disturb() {
+    const r = await apiPost("/api/environment/disturbance?scale=1.2", {});
+    setSyncBadge(r);
+    document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+}
+async function setDyn(mode) {
+    const r = await apiPost("/api/dynamics/mode", { mode });
+    document.getElementById("out").textContent = JSON.stringify(r, null, 2);
+}
+async function init() {
+    const e = await apiGet("/api/environment");
+    const d = await apiGet("/api/dynamics");
+    if (e.wind) { wx.value=e.wind[0]; wy.value=e.wind[1]; wz.value=e.wind[2]||0; }
+    rain.value=e.rain||0; fog.value=e.fog||0; snow.value=e.snow||0; dust.value=e.dust||0;
+    lighting.value=e.lighting??1; tod.value=e.time_of_day_h??12;
+    if (e.terrain) terrain.value = e.terrain;
+    dynMode.value = d.mode === "state_space" ? "linear" : (d.mode || "linear");
+    drawPreview(terrain.value, parseFloat(fog.value));
+    live();
+    document.getElementById("out").textContent = JSON.stringify({environment:e, dynamics:d}, null, 2);
+}
+init();
+</script>
+</body>
+</html>

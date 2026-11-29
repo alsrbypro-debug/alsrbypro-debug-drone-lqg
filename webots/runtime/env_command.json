@@ -1,0 +1,33 @@
+{
+  "type": "environment",
+  "action": "start",
+  "enabled": true,
+  "terrain": "flat",
+  "wind": [
+    0.0,
+    0.0,
+    0.0
+  ],
+  "fog": 0.0,
+  "dust": 0.0,
+  "rain": 0.0,
+  "snow": 0.0,
+  "lighting": 1.0,
+  "time_of_day_h": 12.0,
+  "teleport": true,
+  "home": [
+    -22.0,
+    -22.0,
+    3.0
+  ],
+  "bounds": [
+    -38.0,
+    -6.0,
+    -38.0,
+    -6.0,
+    25.0
+  ],
+  "target_x": -22.0,
+  "target_y": -22.0,
+  "target_z": 3.0
+}

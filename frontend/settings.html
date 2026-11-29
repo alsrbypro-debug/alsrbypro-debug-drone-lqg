@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الإعدادات</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-4xl mx-auto">
+    <div id="app-header"></div>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div class="glass-panel p-5 rounded-2xl space-y-3">
+            <h2 class="font-bold border-b border-slate-700 pb-2">الملف الشخصي</h2>
+            <p class="text-xs text-slate-400">بياناتك الخاصة في قاعدة البيانات</p>
+            <input id="full_name" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="الاسم الكامل">
+            <input id="email" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="البريد">
+            <input id="password" type="password" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="كلمة مرور جديدة (اختياري)">
+            <button onclick="saveProfile()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl text-sm">حفظ الملف</button>
+            <p id="profile-msg" class="text-xs text-slate-400"></p>
+        </div>
+        <div class="glass-panel p-5 rounded-2xl space-y-3">
+            <h2 class="font-bold border-b border-slate-700 pb-2">إعدادات المختبر المحلية</h2>
+            <label class="text-xs text-slate-400">الكتلة الافتراضية</label>
+            <input id="def_mass" type="number" step="0.1" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+            <label class="text-xs text-slate-400">API URL</label>
+            <input id="api_url" disabled class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm text-slate-500">
+            <button onclick="saveLocal()" class="w-full bg-slate-800 border border-slate-600 text-sky-300 py-2.5 rounded-xl text-sm">حفظ الإعدادات المحلية</button>
+            <button onclick="logout()" class="w-full border border-rose-500/30 text-rose-300 py-2.5 rounded-xl text-sm">تسجيل الخروج</button>
+            <p id="scope-hint" class="text-[11px] text-slate-500"></p>
+        </div>
+    </div>
+
+    <div id="admin-create" class="glass-panel p-5 rounded-2xl mt-6 hidden space-y-3">
+        <h2 class="font-bold border-b border-slate-700 pb-2">لوحة المدير — إنشاء مستخدم</h2>
+        <p class="text-xs text-slate-400">أنت وحدك تستطيع إنشاء حساب Admin جديد أو أي دور آخر</p>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <input id="a_full_name" placeholder="الاسم الكامل" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+            <input id="a_username" placeholder="اسم المستخدم" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+            <input id="a_email" placeholder="البريد" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+            <select id="a_role" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm"></select>
+            <input id="a_password" type="password" placeholder="كلمة المرور" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm md:col-span-2">
+        </div>
+        <button onclick="adminCreate()" class="glow-button text-white font-bold px-5 py-2.5 rounded-xl text-sm">إنشاء المستخدم</button>
+        <p id="admin-msg" class="text-xs text-slate-400"></p>
+    </div>
+
+    <div class="glass-panel p-5 rounded-2xl mt-6">
+        <h2 class="font-bold mb-3" id="users-title">المستخدمون</h2>
+        <div id="users-list" class="text-sm space-y-2"></div>
+    </div>
+    <div id="audit-panel" class="glass-panel p-5 rounded-2xl mt-6 hidden">
+        <h2 class="font-bold mb-3">سجل التدقيق AuditLogs</h2>
+        <div id="audit-list" class="text-xs space-y-2 max-h-64 overflow-y-auto"></div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+async function load() {
+    const session = getSession();
+    document.getElementById("full_name").value = session?.FullName || "";
+    document.getElementById("email").value = session?.Email || "";
+    document.getElementById("def_mass").value = getLabConfig().drone.mass;
+    document.getElementById("api_url").value = API_URL;
+    document.getElementById("scope-hint").textContent = session?.RoleName === "Admin"
+        ? "نطاق العرض: كل بيانات النظام"
+        : "نطاق العرض: بياناتك فقط (تجاربك وتقاريرك)";
+
+    const data = await apiGet("/api/users");
+    document.getElementById("users-title").textContent = data.scope === "all"
+        ? "كل مستخدمي النظام (مدير)"
+        : "حسابي فقط";
+    document.getElementById("users-list").innerHTML = (data.users || []).map(u =>
+        `<div class="border border-slate-800 rounded-xl px-3 py-2 flex justify-between">
+            <span>${u.FullName || u.UserName} <span class="text-slate-500">(@${u.UserName})</span></span>
+            <span class="text-xs text-slate-500">${u.RoleName}</span>
+        </div>`
+    ).join("");
+
+    if (hasPermission("users.manage")) {
+        document.getElementById("admin-create").classList.remove("hidden");
+        const roles = await apiGet("/api/admin/roles");
+        const sel = document.getElementById("a_role");
+        sel.innerHTML = (roles.roles || []).map(r =>
+            `<option value="${r.RoleName}">${r.RoleName} — ${r.Description || ""}</option>`
+        ).join("");
+    }
+
+    if (hasPermission("audit.read")) {
+        document.getElementById("audit-panel").classList.remove("hidden");
+        try {
+            const audit = await apiGet("/api/audit?limit=40");
+            document.getElementById("audit-list").innerHTML = (audit.logs || []).map(l =>
+                `<div class="border border-slate-800 rounded-lg px-2 py-1 flex justify-between gap-2">
+                    <span>${l.Action} — ${l.EntityName || ""} #${l.EntityID || ""}</span>
+                    <span class="text-slate-500">${l.UserName || "-"} · ${l.ActionDate || ""}</span>
+                </div>`
+            ).join("") || "<p class='text-slate-500'>لا سجلات</p>";
+        } catch (e) {
+            document.getElementById("audit-list").textContent = e.message;
+        }
+    }
+}
+
+async function adminCreate() {
+    const msg = document.getElementById("admin-msg");
+    try {
+        const data = await apiPost("/api/admin/users", {
+            full_name: document.getElementById("a_full_name").value.trim(),
+            username: document.getElementById("a_username").value.trim(),
+            email: document.getElementById("a_email").value.trim(),
+            role_name: document.getElementById("a_role").value,
+            password: document.getElementById("a_password").value
+        });
+        msg.textContent = `تم إنشاء @${data.user.username} بدور ${data.user.role_name}`;
+        msg.className = "text-xs text-emerald-400";
+        await load();
+    } catch (e) {
+        msg.textContent = e.message;
+        msg.className = "text-xs text-rose-400";
+    }
+}
+
+async function saveProfile() {
+    const session = getSession();
+    try {
+        await apiPost("/api/users/profile", {
+            user_id: session.UserID,
+            full_name: document.getElementById("full_name").value,
+            email: document.getElementById("email").value,
+            password: document.getElementById("password").value || null
+        });
+        setSession({
+            ...session,
+            FullName: document.getElementById("full_name").value,
+            Email: document.getElementById("email").value
+        });
+        document.getElementById("profile-msg").textContent = "تم التحديث في قاعدة البيانات";
+        document.getElementById("profile-msg").className = "text-xs text-emerald-400";
+        renderHeader("settings");
+    } catch (e) {
+        document.getElementById("profile-msg").textContent = e.message;
+        document.getElementById("profile-msg").className = "text-xs text-rose-400";
+    }
+}
+
+function saveLocal() {
+    saveLabConfig({ drone: { ...getLabConfig().drone, mass: parseFloat(document.getElementById("def_mass").value) } });
+    document.getElementById("profile-msg").textContent = "تم حفظ الإعدادات المحلية";
+    document.getElementById("profile-msg").className = "text-xs text-emerald-400";
+}
+
+window.onload = () => {
+    renderHeader("settings");
+    load().catch(e => {
+        document.getElementById("profile-msg").textContent = e.message;
+        document.getElementById("profile-msg").className = "text-xs text-rose-400";
+    });
+};
+</script>
+</body>
+</html>

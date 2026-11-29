@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تسجيل الدخول - LQG Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+    <div class="glass-panel w-full max-w-md p-8 rounded-3xl space-y-6">
+        <div class="text-center space-y-2">
+            <h1 class="text-2xl font-black bg-gradient-to-r from-sky-400 to-emerald-400 bg-clip-text text-transparent">AUTOPILOT LQG LAB</h1>
+            <p class="text-sm text-slate-400">واجهة تسجيل الدخول — ربط مع جدول Users / Roles</p>
+            <p id="server-hint" class="text-[11px] text-amber-400">جاري فحص الخادم...</p>
+        </div>
+        <div id="login-error" class="hidden bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs rounded-xl px-4 py-3"></div>
+        <div class="space-y-4">
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">اسم المستخدم</label>
+                <input id="username" value="researcher" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm outline-none focus:border-sky-400">
+            </div>
+            <div>
+                <label class="block text-xs text-slate-400 mb-1">كلمة المرور</label>
+                <input id="password" type="password" value="admin" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm outline-none focus:border-sky-400">
+            </div>
+            <button id="login-btn" onclick="doLogin()" class="w-full glow-button text-white font-bold py-3 rounded-xl">دخول إلى النظام</button>
+            <p class="text-center text-xs text-slate-400">
+                ليس لديك حساب؟ <a href="register.html" class="text-sky-400 font-medium">إنشاء حساب جديد</a>
+            </p>
+            <p class="text-[11px] text-slate-500 text-center">حسابات المختبر التجريبية (كلمة المرور: <span class="text-sky-400">admin</span>)</p>
+            <p class="text-[11px] text-slate-500 text-center leading-relaxed">
+                admin · researcher · student · operator · supervisor · guest
+            </p>
+            <p class="text-[11px] text-slate-500 text-center">افتح النظام عبر: <span class="text-sky-400">http://127.0.0.1:8000</span></p>
+        </div>
+    </div>
+    <script src="js/main.js"></script>
+    <script>
+        async function checkLoginServer() {
+            const hint = document.getElementById("server-hint");
+            try {
+                const res = await fetch(`${API_URL}/api/health`);
+                if (!res.ok) throw new Error();
+                hint.textContent = "الخادم متصل — يمكنك تسجيل الدخول";
+                hint.className = "text-[11px] text-emerald-400";
+            } catch {
+                hint.innerHTML = "الخادم غير متصل. من مجلد backend نفّذ:<br><code class='text-sky-300'>uvicorn main:app --reload --host 127.0.0.1 --port 8000</code>";
+                hint.className = "text-[11px] text-rose-400 leading-relaxed";
+            }
+        }
+
+        if (window.location.protocol === "file:") {
+            const box = document.getElementById("login-error");
+            box.innerHTML = "لا تفتح الملف مباشرة من القرص. شغّل الخادم ثم ادخل عبر:<br><strong>http://127.0.0.1:8000/login.html</strong>";
+            box.classList.remove("hidden");
+        }
+
+        if (getSession() && window.location.protocol !== "file:") {
+            window.location.href = "index.html";
+        }
+
+        async function doLogin() {
+            const box = document.getElementById("login-error");
+            const btn = document.getElementById("login-btn");
+            box.classList.add("hidden");
+            btn.disabled = true;
+            btn.textContent = "جاري التحقق...";
+            try {
+                if (window.location.protocol === "file:") {
+                    throw new Error("افتح الصفحة عبر http://127.0.0.1:8000/login.html بعد تشغيل الخادم");
+                }
+                const data = await apiPost("/api/auth/login", {
+                    username: document.getElementById("username").value.trim(),
+                    password: document.getElementById("password").value
+                });
+                setSession(data.user);
+                window.location.href = "index.html";
+            } catch (err) {
+                box.textContent = err.message;
+                box.classList.remove("hidden");
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "دخول إلى النظام";
+            }
+        }
+
+        checkLoginServer();
+    </script>
+</body>
+</html>

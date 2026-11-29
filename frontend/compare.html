@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مقارنة التجارب</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="glass-panel p-5 rounded-2xl mb-6 space-y-4">
+        <h2 class="font-bold">واجهة مقارنة التجارب</h2>
+        <p class="text-xs text-slate-400">اختر حتى 3 تجارب <span id="scope-label">من بياناتك</span> للمقارنة عبر PerformanceMetrics و SimulationResults</p>
+        <div id="exp-checks" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm max-h-56 overflow-y-auto"></div>
+        <button onclick="compareNow()" class="glow-button text-white px-5 py-2.5 rounded-xl text-sm font-bold">مقارنة</button>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <div class="glass-panel p-5 rounded-2xl h-80"><canvas id="cmpZ"></canvas></div>
+        <div class="glass-panel p-5 rounded-2xl h-80"><canvas id="cmpMetrics"></canvas></div>
+    </div>
+    <div class="glass-panel p-5 rounded-2xl overflow-x-auto">
+        <table class="w-full text-sm text-right">
+            <thead class="text-xs text-slate-400 border-b border-slate-800">
+                <tr><th class="py-2">ID</th><th>الاسم</th><th>الكتلة</th><th>الاستقرار</th><th>زمن الاستجابة</th><th>خطأ %</th><th>NoiseEffect</th></tr>
+            </thead>
+            <tbody id="cmp-table"></tbody>
+        </table>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+const colors = ["#38bdf8", "#f59e0b", "#10b981"];
+let cmpZ, cmpMetrics;
+
+async function loadList() {
+    const data = await apiGet("/api/simulations?limit=50");
+    const scopeEl = document.getElementById("scope-label");
+    if (scopeEl) scopeEl.textContent = data.scope === "all" ? "من كل المستخدمين (مدير)" : "من بياناتك فقط";
+    const box = document.getElementById("exp-checks");
+    box.innerHTML = "";
+    data.runs.forEach(r => {
+        box.innerHTML += `<label class="flex items-center gap-2 border border-slate-800 rounded-xl px-3 py-2">
+            <input type="checkbox" value="${r.id}" class="accent-sky-400">
+            <span>#${r.id} — ${r.experiment_name || "-"} (m=${Number(r.mass).toFixed(2)}) · ${r.user_name || ""}</span>
+        </label>`;
+    });
+}
+
+function initCharts() {
+    cmpZ = new Chart(document.getElementById("cmpZ"), {
+        type: "line", data: { labels: [], datasets: [] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#94a3b8" } } } }
+    });
+    cmpMetrics = new Chart(document.getElementById("cmpMetrics"), {
+        type: "bar",
+        data: { labels: ["Stability", "Error%", "NoiseEffect"], datasets: [] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#94a3b8" } } } }
+    });
+}
+
+async function compareNow() {
+    const ids = [...document.querySelectorAll("#exp-checks input:checked")].map(x => parseInt(x.value)).slice(0, 3);
+    if (ids.length < 2) return alert("اختر تجربتين على الأقل");
+    const data = await apiPost("/api/experiments/compare", {
+        experiment_ids: ids,
+        save: true,
+        comparison_name: "مقارنة من الواجهة",
+        user_name: getSession()?.UserName || "researcher",
+        notes: "ExperimentComparisons"
+    });
+    if (data.comparison_id) {
+        // optional notice
+        console.log("saved comparison", data.comparison_id);
+    }
+    const exps = data.experiments || [];
+    cmpZ.data.labels = exps[0]?.time || [];
+    cmpZ.data.datasets = exps.map((e, i) => ({
+        label: `#${e.id} Z`,
+        data: (e.states_true || []).map(s => s[2]),
+        borderColor: colors[i],
+        pointRadius: 0,
+        borderWidth: 2
+    }));
+    cmpZ.update();
+    cmpMetrics.data.datasets = exps.map((e, i) => ({
+        label: `#${e.id}`,
+        data: [
+            (e.metrics?.stability || 0) * 100,
+            e.metrics?.error_percentage || 0,
+            (e.metrics?.noise_effect || 0) * 100
+        ],
+        backgroundColor: colors[i] + "99"
+    }));
+    cmpMetrics.update();
+    const tbody = document.getElementById("cmp-table");
+    tbody.innerHTML = "";
+    exps.forEach(e => {
+        tbody.innerHTML += `<tr class="border-b border-slate-800/70">
+            <td class="py-2 text-sky-400">#${e.id}</td>
+            <td>${e.experiment_name}</td>
+            <td>${e.aircraft?.mass ?? "-"}</td>
+            <td>${((e.metrics?.stability||0)*100).toFixed(1)}%</td>
+            <td>${Number(e.metrics?.response_time||0).toFixed(2)}s</td>
+            <td>${Number(e.metrics?.error_percentage||0).toFixed(2)}%</td>
+            <td>${Number(e.metrics?.noise_effect||0).toFixed(4)}</td>
+        </tr>`;
+    });
+}
+
+window.onload = async () => {
+    renderHeader("compare");
+    initCharts();
+    try { await loadList(); } catch (e) { alert(e.message); }
+};
+</script>
+</body>
+</html>

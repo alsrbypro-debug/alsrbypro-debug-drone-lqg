@@ -1,0 +1,292 @@
+#VRML_SIM R2025a utf8
+# 4 مناطق منفصلة جنباً إلى جنب — ليست مكدّسة — مع جدران حدود لكل بيئة
+
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackground.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/backgrounds/protos/TexturedBackgroundLight.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/floors/protos/Floor.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/SandyGround.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Grass.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/appearances/protos/Pavement.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/buildings/protos/SmallManor.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/CardboardBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/containers/protos/WoodenBox.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/factory/manhole/protos/SquareManhole.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/trees/protos/Pine.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/objects/rocks/protos/Rock.proto"
+EXTERNPROTO "https://raw.githubusercontent.com/cyberbotics/webots/R2025a/projects/robots/dji/mavic/protos/Mavic2Pro.proto"
+
+WorldInfo {
+  info [
+    "LQG Lab — 4 separate terrain zones with hard walls"
+    "flat(-22,-22) hilly(22,-22) urban(-22,22) desert(22,22)"
+  ]
+  title "LQG Mavic Lab Zones"
+  basicTimeStep 8
+  defaultDamping Damping {
+    linear 0.5
+    angular 0.5
+  }
+}
+Viewpoint {
+  orientation -0.4 0.4 0.82 1.55
+  position 0 -55 45
+  near 0.2
+  follow "Mavic 2 PRO"
+  followSmoothness 0.2
+}
+DEF SKY TexturedBackground {
+  luminosity 3
+}
+TexturedBackgroundLight {
+}
+DEF SCENE_FOG Fog {
+  color 0.75 0.78 0.82
+  visibilityRange 500
+  fogType "LINEAR"
+}
+
+# ===================== ZONE FLAT  center (-22,-22)  size 36x36 =====================
+DEF ZONE_FLAT Pose {
+  translation -22 -22 0
+  children [
+    Floor {
+      size 36 36
+      tileSize 6 6
+      appearance SandyGround {
+      }
+    }
+    SquareManhole {
+      translation 0 0 -0.03
+    }
+    Pine {
+      translation 10 8 0
+    }
+    Pine {
+      translation -10 6 0
+      name "flat pine 2"
+    }
+    Pine {
+      translation 8 -8 0
+      name "flat pine 3"
+    }
+    Pine {
+      translation -8 -6 0
+      name "flat pine 4"
+    }
+    # جدران الحدود (ارتفاع 3م)
+    WoodenBox {
+      translation 0 18.2 1.5
+      name "flat wall N"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 0 -18.2 1.5
+      name "flat wall S"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 18.2 0 1.5
+      name "flat wall E"
+      size 0.6 36.8 3
+    }
+    WoodenBox {
+      translation -18.2 0 1.5
+      name "flat wall W"
+      size 0.6 36.8 3
+    }
+  ]
+}
+
+# ===================== ZONE HILLY  center (22,-22) =====================
+DEF ZONE_HILLY Pose {
+  translation 22 -22 0
+  children [
+    Floor {
+      size 36 36
+      tileSize 8 8
+      appearance Grass {
+      }
+    }
+    Rock {
+      translation 8 6 0
+      name "hill 1"
+      scale 12
+    }
+    Rock {
+      translation 10 10 0
+      name "hill 2"
+      scale 15
+    }
+    Rock {
+      translation -8 -4 0
+      name "hill 3"
+      scale 14
+    }
+    Rock {
+      translation -10 -8 0
+      name "hill 4"
+      scale 16
+    }
+    Pine {
+      translation 6 -10 0
+      name "hilly pine"
+    }
+    Pine {
+      translation -6 8 0
+      name "hilly pine 2"
+    }
+    WoodenBox {
+      translation 0 18.2 1.5
+      name "hilly wall N"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 0 -18.2 1.5
+      name "hilly wall S"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 18.2 0 1.5
+      name "hilly wall E"
+      size 0.6 36.8 3
+    }
+    WoodenBox {
+      translation -18.2 0 1.5
+      name "hilly wall W"
+      size 0.6 36.8 3
+    }
+  ]
+}
+
+# ===================== ZONE URBAN  center (-22,22) =====================
+DEF ZONE_URBAN Pose {
+  translation -22 22 0
+  children [
+    Floor {
+      size 36 36
+      tileSize 4 4
+      appearance Pavement {
+      }
+    }
+    SmallManor {
+      translation -8 8 0
+      rotation 0 0 1 0.4
+    }
+    SmallManor {
+      translation 8 -6 0
+      name "urban manor 2"
+    }
+    WoodenBox {
+      translation 6 8 0.8
+      name "urban box 1"
+      size 1.5 1.5 1.6
+    }
+    WoodenBox {
+      translation -6 -8 1
+      name "urban box 2"
+      size 2 2 2
+    }
+    CardboardBox {
+      translation 4 4 0.3
+    }
+    CardboardBox {
+      translation -4 -4 0.3
+      name "urban carton 2"
+    }
+    WoodenBox {
+      translation 0 18.2 1.5
+      name "urban wall N"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 0 -18.2 1.5
+      name "urban wall S"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 18.2 0 1.5
+      name "urban wall E"
+      size 0.6 36.8 3
+    }
+    WoodenBox {
+      translation -18.2 0 1.5
+      name "urban wall W"
+      size 0.6 36.8 3
+    }
+  ]
+}
+
+# ===================== ZONE DESERT  center (22,22) =====================
+DEF ZONE_DESERT Pose {
+  translation 22 22 0
+  children [
+    Floor {
+      size 36 36
+      tileSize 10 10
+      appearance SandyGround {
+      }
+    }
+    Rock {
+      translation 8 4 0
+      name "desert 1"
+      scale 10
+      color 0.9 0.75 0.45
+    }
+    Rock {
+      translation -8 6 0
+      name "desert 2"
+      scale 12
+      color 0.85 0.7 0.4
+    }
+    Rock {
+      translation 6 -8 0
+      name "desert 3"
+      scale 9
+      color 0.92 0.78 0.5
+    }
+    Rock {
+      translation -6 -6 0
+      name "desert 4"
+      scale 11
+      color 0.8 0.65 0.38
+    }
+    WoodenBox {
+      translation 0 18.2 1.5
+      name "desert wall N"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 0 -18.2 1.5
+      name "desert wall S"
+      size 36.8 0.6 3
+    }
+    WoodenBox {
+      translation 18.2 0 1.5
+      name "desert wall E"
+      size 0.6 36.8 3
+    }
+    WoodenBox {
+      translation -18.2 0 1.5
+      name "desert wall W"
+      size 0.6 36.8 3
+    }
+  ]
+}
+
+# الطائرة تبدأ في منطقة flat
+DEF MAVIC Mavic2Pro {
+  translation -22 -22 0.12
+  rotation 0 0 1 0
+  controller "<extern>"
+  supervisor TRUE
+  cameraSlot [
+    Camera {
+      name "camera"
+      width 640
+      height 360
+      near 0.05
+      far 200
+      fieldOfView 1.1
+    }
+  ]
+}

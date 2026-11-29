@@ -1,0 +1,16 @@
+{
+  "phase": "run",
+  "t": 1786777668.8472047,
+  "sim_t": 13.336,
+  "terrain": "urban",
+  "target": [
+    -22.0,
+    22.0,
+    3.0
+  ],
+  "enabled": true,
+  "tcp": true,
+  "camera": "rear",
+  "cmd_seq": 13.0,
+  "runtime": "C:\\Users\\96777\\Desktop\\drone_lqg_project\\webots\\runtime"
+}

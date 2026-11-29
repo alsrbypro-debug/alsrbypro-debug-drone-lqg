@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ground Control Station</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+    <style>
+        .hud-canvas { background: #020617; border-radius: 12px; }
+        .map-grid {
+            background-image:
+                linear-gradient(rgba(56,189,248,0.08) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56,189,248,0.08) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+        .wp-dot { position:absolute; width:10px; height:10px; border-radius:50%; background:#38bdf8; transform:translate(-50%,-50%); }
+        .drone-dot { position:absolute; width:14px; height:14px; border-radius:50%; background:#10b981; box-shadow:0 0 12px #10b981; transform:translate(-50%,-50%); z-index:5; }
+    </style>
+</head>
+<body class="p-3 md:p-6 min-h-screen">
+<div class="max-w-[1600px] mx-auto">
+    <div id="app-header"></div>
+
+    <div class="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+        <div class="glass-panel p-2 rounded-xl text-center"><p class="text-[10px] text-slate-400">الارتفاع</p><p id="v-alt" class="font-bold text-sky-300">-</p></div>
+        <div class="glass-panel p-2 rounded-xl text-center"><p class="text-[10px] text-slate-400">السرعة</p><p id="v-spd" class="font-bold text-cyan-300">-</p></div>
+        <div class="glass-panel p-2 rounded-xl text-center"><p class="text-[10px] text-slate-400">الاتجاه</p><p id="v-hdg" class="font-bold text-amber-300">-</p></div>
+        <div class="glass-panel p-2 rounded-xl text-center"><p class="text-[10px] text-slate-400">البطارية</p><p id="v-bat" class="font-bold text-emerald-300">-</p></div>
+        <div class="glass-panel p-2 rounded-xl text-center"><p class="text-[10px] text-slate-400">المتحكم</p><p id="v-ctrl" class="font-bold text-violet-300 text-xs">-</p></div>
+        <div class="glass-panel p-2 rounded-xl text-center"><p class="text-[10px] text-slate-400">المقدر</p><p id="v-est" class="font-bold text-pink-300 text-xs">-</p></div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-3">
+        <!-- Left controls -->
+        <div class="xl:col-span-3 space-y-3">
+            <div class="glass-panel p-3 rounded-2xl space-y-2">
+                <h3 class="font-bold text-sm border-b border-slate-700 pb-1">محرك الفيزياء</h3>
+                <select id="physicsEngine" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs">
+                    <option value="webots" selected>Webots 3D (المجسم الحقيقي)</option>
+                    <option value="soft">Soft-Sim (أرقام فقط — لا يحرّك Webots)</option>
+                </select>
+                <p id="physicsHint" class="text-[10px] text-amber-300 leading-relaxed">
+                    مهم: اختر Webots 3D ثم ▶. Soft-Sim يحرّك الأرقام فقط ولن تتحرك الطائرة في Webots.
+                </p>
+                <button onclick="startPhysics()" class="w-full glow-button text-white py-2 rounded-xl text-sm font-bold">▶ تشغيل المحاكاة</button>
+                <button onclick="reconnectBridge()" class="w-full border border-sky-500/40 text-sky-300 py-2 rounded-xl text-sm">إعادة ربط المنفذ 9001</button>
+                <p id="bridgeBadge" class="text-[10px] text-slate-400">الجسر: —</p>
+                <button onclick="apiPost('/api/sim/stop',{}).then(()=>apiPost('/api/webots/stop',{save:false}).catch(()=>{})).then(refresh)" class="w-full border border-slate-600 py-2 rounded-xl text-sm">إيقاف</button>
+                <button onclick="apiPost('/api/rtl',{}).then(refresh)" class="w-full border border-amber-500/40 text-amber-300 py-2 rounded-xl text-sm">RTL</button>
+                <button onclick="apiPost('/api/emergency_stop',{}).then(refresh)" class="w-full border border-rose-500/50 text-rose-300 py-2 rounded-xl text-sm font-bold">Emergency Stop</button>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <div>
+                        <label class="text-[10px] text-slate-400">سرعة Soft-Sim</label>
+                        <input id="simSpeed" type="range" min="0.2" max="5" step="0.2" value="1" class="w-full" oninput="setSpeed(this.value)">
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-slate-400">المتحكم</label>
+                        <select id="ctrlSel" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-1.5 text-xs" onchange="selectCtrl(this.value)"></select>
+                    </div>
+                </div>
+                <p id="sourceBadge" class="text-[10px] text-sky-300">المصدر: -</p>
+            </div>
+
+            <div class="glass-panel p-3 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">حالة المحركات</h3>
+                <div id="motors" class="space-y-1"></div>
+            </div>
+
+            <div class="glass-panel p-3 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">الكاميرات / Webots</h3>
+                <img id="cam" class="w-full rounded-lg bg-black min-h-[100px] object-contain" alt="camera">
+                <div class="grid grid-cols-3 gap-1 mt-2">
+                    <button onclick="setCam('front')" class="text-[10px] border border-sky-500/40 rounded py-1">أمامية</button>
+                    <button onclick="setCam('down')" class="text-[10px] border border-sky-500/40 rounded py-1">سفلية</button>
+                    <button onclick="setCam('oblique')" class="text-[10px] border border-sky-500/40 rounded py-1">مائلة</button>
+                    <button onclick="setCam('left')" class="text-[10px] border border-sky-500/40 rounded py-1">يسار</button>
+                    <button onclick="setCam('right')" class="text-[10px] border border-sky-500/40 rounded py-1">يمين</button>
+                    <button onclick="setCam('rear')" class="text-[10px] border border-sky-500/40 rounded py-1">خلفية</button>
+                </div>
+                <p id="camLabel" class="text-[10px] text-sky-300 mt-1">الكاميرا: front</p>
+                <button onclick="startCam()" class="mt-2 w-full text-xs border border-sky-500/30 rounded-lg py-1.5">ربط بث Webots</button>
+            </div>
+
+            <div class="glass-panel p-3 rounded-2xl space-y-2">
+                <h3 class="font-bold text-sm mb-1">التضاريس (Webots)</h3>
+                <div class="grid grid-cols-2 gap-1">
+                    <button onclick="setTerrain('flat')" class="text-[10px] border border-amber-500/40 text-amber-200 rounded py-1.5">مستوية</button>
+                    <button onclick="setTerrain('hilly')" class="text-[10px] border border-emerald-500/40 text-emerald-200 rounded py-1.5">تلال</button>
+                    <button onclick="setTerrain('urban')" class="text-[10px] border border-slate-400/40 text-slate-200 rounded py-1.5">حضرية</button>
+                    <button onclick="setTerrain('desert')" class="text-[10px] border border-orange-500/40 text-orange-200 rounded py-1.5">صحراوية</button>
+                </div>
+                <p id="terrainLabel" class="text-[10px] text-amber-300">التضاريس: —</p>
+            </div>
+        </div>
+
+        <!-- Center map + HUD -->
+        <div class="xl:col-span-6 space-y-3">
+            <div class="glass-panel p-3 rounded-2xl">
+                <div class="flex justify-between items-center mb-2">
+                    <h3 class="font-bold text-sm">الخريطة التفاعلية — انقر للطيران</h3>
+                    <span class="text-[10px] text-slate-400">Geofence + Waypoints</span>
+                </div>
+                <div id="map" class="relative map-grid rounded-xl h-80 border border-slate-700 overflow-hidden cursor-crosshair bg-slate-950/80">
+                    <div id="drone" class="drone-dot" style="left:50%;top:50%"></div>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-2">X=<span id="mx">0</span> Y=<span id="my">0</span> · انقر لإضافة نقطة طريق والتحليق إليها</p>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div class="glass-panel p-3 rounded-2xl">
+                    <h3 class="font-bold text-sm mb-2">الأفق الاصطناعي</h3>
+                    <canvas id="horizon" class="hud-canvas w-full h-40"></canvas>
+                </div>
+                <div class="glass-panel p-3 rounded-2xl">
+                    <h3 class="font-bold text-sm mb-2">البوصلة / الاتجاه</h3>
+                    <canvas id="compass" class="hud-canvas w-full h-40"></canvas>
+                </div>
+            </div>
+            <div class="glass-panel p-3 rounded-2xl h-44"><canvas id="altChart"></canvas></div>
+        </div>
+
+        <!-- Right panels -->
+        <div class="xl:col-span-3 space-y-3">
+            <div class="glass-panel p-3 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">المهمة</h3>
+                <pre id="missionBox" class="text-[10px] text-slate-300 max-h-28 overflow-auto">-</pre>
+            </div>
+            <div class="glass-panel p-3 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">البيئة</h3>
+                <pre id="envBox" class="text-[10px] text-slate-300 max-h-24 overflow-auto">-</pre>
+            </div>
+            <div class="glass-panel p-3 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">وحدة التحكم / السجلات</h3>
+                <div id="logBox" class="text-[10px] text-slate-400 max-h-40 overflow-auto space-y-1"></div>
+            </div>
+            <div class="glass-panel p-3 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">تيليمتری</h3>
+                <div class="grid grid-cols-2 gap-1">
+                    <button onclick="apiPost('/api/telemetry/start',{}).then(refresh)" class="text-[10px] border border-emerald-500/30 rounded py-1">تسجيل</button>
+                    <button onclick="apiPost('/api/telemetry/stop',{}).then(refresh)" class="text-[10px] border border-slate-600 rounded py-1">إيقاف</button>
+                    <button onclick="exportTel('json')" class="text-[10px] border border-sky-500/30 rounded py-1">JSON</button>
+                    <button onclick="exportTel('csv')" class="text-[10px] border border-sky-500/30 rounded py-1">CSV</button>
+                </div>
+                <p id="telInfo" class="text-[10px] text-slate-500 mt-2">-</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="js/main.js"></script>
+<script>
+requireAuth("gcs");
+renderAppShell("gcs");
+
+const MAP_RANGE = 45; // meters half-span (covers all 4 zones)
+let altChart = null;
+const altBuf = {t:[], z:[], zh:[]};
+let zoneOverlay = null;
+
+function worldToPx(x, y, el) {
+    const w = el.clientWidth, h = el.clientHeight;
+    return {
+        left: ((x + MAP_RANGE) / (2 * MAP_RANGE)) * w,
+        top: ((MAP_RANGE - y) / (2 * MAP_RANGE)) * h
+    };
+}
+function pxToWorld(px, py, el) {
+    const w = el.clientWidth, h = el.clientHeight;
+    return {
+        x: (px / w) * 2 * MAP_RANGE - MAP_RANGE,
+        y: MAP_RANGE - (py / h) * 2 * MAP_RANGE
+    };
+}
+
+document.getElementById("map").addEventListener("click", async (e) => {
+    const map = e.currentTarget;
+    const rect = map.getBoundingClientRect();
+    const w = pxToWorld(e.clientX - rect.left, e.clientY - rect.top, map);
+    document.getElementById("mx").textContent = w.x.toFixed(1);
+    document.getElementById("my").textContent = w.y.toFixed(1);
+    const snap = await apiGet("/api/gcs/snapshot");
+    const z = Math.max(3, snap.state?.altitude || 3);
+    const eng = document.getElementById("physicsEngine").value;
+    let result;
+    if (eng === "webots") {
+        await apiPost("/api/webots/command", {
+            target_x: w.x, target_y: w.y, target_z: z, action: "start"
+        });
+        result = await apiPost("/api/goto", { x: w.x, y: w.y, z });
+        document.getElementById("physicsHint").textContent = result.webots_command_sent
+            ? "أمر الطيران كُتب — إن لم تتحرك: في Webots اضغط ▶ (الإقلاع تلقائي أيضاً)"
+            : (result.hint || "فشل الأمر");
+    } else {
+        result = await apiPost("/api/goto", { x: w.x, y: w.y, z });
+    }
+    const dot = document.createElement("div");
+    dot.className = "wp-dot";
+    const p = worldToPx(w.x, w.y, map);
+    dot.style.left = p.left + "px";
+    dot.style.top = p.top + "px";
+    map.appendChild(dot);
+    refresh();
+});
+
+function drawHorizon(rollDeg, pitchDeg) {
+    const c = document.getElementById("horizon");
+    const ctx = c.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+    ctx.scale(dpr, dpr);
+    const w = c.clientWidth, h = c.clientHeight;
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    ctx.translate(w/2, h/2);
+    ctx.rotate(rollDeg * Math.PI/180);
+    ctx.translate(0, pitchDeg * 2);
+    ctx.fillStyle = "#0ea5e9"; ctx.fillRect(-w, -h*2, w*2, h*2);
+    ctx.fillStyle = "#78350f"; ctx.fillRect(-w, 0, w*2, h*2);
+    ctx.strokeStyle = "#fff"; ctx.beginPath(); ctx.moveTo(-w,0); ctx.lineTo(w,0); ctx.stroke();
+    ctx.restore();
+    ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(w*0.3, h/2); ctx.lineTo(w*0.7, h/2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(w/2, h/2, 4, 0, Math.PI*2); ctx.stroke();
+}
+
+function drawCompass(hdg) {
+    const c = document.getElementById("compass");
+    const ctx = c.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    c.width = c.clientWidth * dpr; c.height = c.clientHeight * dpr;
+    ctx.scale(dpr, dpr);
+    const w = c.clientWidth, h = c.clientHeight, r = Math.min(w,h)*0.38;
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    ctx.translate(w/2, h/2);
+    ctx.rotate(-hdg * Math.PI/180);
+    ctx.strokeStyle = "#38bdf8"; ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle = "#f43f5e"; ctx.beginPath(); ctx.moveTo(0,-r+4); ctx.lineTo(-6,-r+18); ctx.lineTo(6,-r+18); ctx.fill();
+    ctx.fillStyle = "#e2e8f0"; ctx.font = "12px Tajawal"; ctx.textAlign="center";
+    ctx.fillText("N", 0, -r+32);
+    ctx.restore();
+    ctx.fillStyle = "#94a3b8"; ctx.font = "11px Tajawal"; ctx.textAlign="center";
+    ctx.fillText(hdg.toFixed(0) + "°", w/2, h-8);
+}
+
+function ensureAltChart() {
+    if (altChart) return;
+    altChart = new Chart(document.getElementById("altChart"), {
+        type: "line",
+        data: { labels: [], datasets: [
+            { label: "Z true", data: [], borderColor: "#38bdf8", tension: 0.2, pointRadius: 0 },
+            { label: "Z hat", data: [], borderColor: "#f59e0b", tension: 0.2, pointRadius: 0 }
+        ]},
+        options: { responsive:true, maintainAspectRatio:false, animation:false,
+            plugins:{legend:{labels:{color:"#cbd5e1"}}},
+            scales:{x:{ticks:{color:"#64748b",maxTicksLimit:5}}, y:{ticks:{color:"#64748b"}}} }
+    });
+}
+
+async function reconnectBridge() {
+    const r = await apiPost("/api/webots/reconnect", {});
+    document.getElementById("physicsHint").textContent = r.hint || JSON.stringify(r);
+    updateBridgeBadge(r);
+    alert(r.hint || "تم");
+    refresh();
+}
+function updateBridgeBadge(wb) {
+    const el = document.getElementById("bridgeBadge");
+    if (!el) return;
+    const listen = wb.bridge_listening;
+    const conn = wb.controller_connected;
+    const cstat = wb.controller_status || {};
+    const fileLive = !!(cstat.present && (cstat.age_s == null || cstat.age_s < 3));
+    const camLive = !!wb.has_frame;
+    if (conn || fileLive || camLive) {
+        el.className = "text-[10px] text-emerald-300";
+        el.textContent = camLive
+            ? "Webots حي — بث كاميرا يعمل"
+            : (conn
+                ? "الجسر: متصل ✓ (TCP+ملف) — يمكن الإقلاع وتغيير البيئة"
+                : "المتحكم يعمل عبر ملف الأوامر ✓ (حتى بدون TCP)");
+    } else if (wb.webots_alive && listen) {
+        el.className = "text-[10px] text-amber-300";
+        el.textContent = "Webots مفتوح لكن المتحكم متوقف — من Webots: File → Reload World";
+    } else if (listen) {
+        el.className = "text-[10px] text-amber-300";
+        el.textContent = "الجسر جاهز — افتح Webots وReload world ثم ▶ (الإقلاع تلقائي)";
+    } else {
+        el.className = "text-[10px] text-rose-300";
+        el.textContent = "السيرفر/الجسر غير جاهز — أعد تشغيل start_gcs.bat";
+    }
+}
+
+async function startPhysics() {
+    const eng = document.getElementById("physicsEngine").value;
+    if (eng === "webots") {
+        document.getElementById("physicsHint").textContent =
+            "تشغيل Webots… بعد الفتح: Reload world ثم ▶ داخل Webots. انتظر اتصال المتحكم.";
+        await apiPost("/api/webots/reconnect", {}).catch(() => {});
+        const st = await apiPost("/api/webots/start", { target_z: 3 });
+        updateBridgeBadge(st);
+        startCam();
+        if (!st.controller_connected && !st.controller_running && !st.has_frame) {
+            document.getElementById("physicsHint").textContent =
+                "Webots فُتح لكن المتحكم لا يعمل — داخل Webots اضغط: Reload World (ثم ▶ إن لزم). بعدها تظهر الكاميرا ويتحرك LQG.";
+        } else {
+            document.getElementById("physicsHint").textContent =
+                "متصل بالمجسّم 3D. انقر على الخريطة للطيران داخل حدود البيئة.";
+        }
+    } else {
+        document.getElementById("physicsHint").textContent =
+            "Soft-Sim رقمي فقط — لن تتحرك الطائرة في نافذة Webots.";
+        await apiPost("/api/sim/start", { target_z: 3, sim_speed: 2, reset: true });
+    }
+    await refresh();
+}
+
+async function selectCtrl(name) {
+    await apiPost("/api/controllers/select", { name });
+}
+async function setSpeed(v) {
+    await apiPost("/api/sim/speed", { speed: parseFloat(v) });
+}
+async function exportTel(kind) {
+    const r = await apiPost(`/api/telemetry/export/${kind}`, {});
+    document.getElementById("telInfo").textContent = "Exported: " + r.path;
+}
+let _camPoll = null;
+function startCam() {
+    // Qt WebEngine غالباً لا يعرض MJPEG — نحدّث صورة JPEG كل ~120ms من ملف Webots
+    const img = document.getElementById("cam");
+    const tick = () => { img.src = API_URL + "/api/webots/frame.jpg?ts=" + Date.now(); };
+    tick();
+    if (_camPoll) return; // already polling
+    _camPoll = setInterval(tick, 120);
+}
+async function setCam(name) {
+    const r = await apiPost("/api/webots/camera", { camera: name });
+    document.getElementById("camLabel").textContent = "الكاميرا: " + (r.camera || name);
+    startCam();
+}
+const TERRAIN_MAP = {
+    flat:   { bg: "#3d3420", grid: "rgba(194,164,106,0.15)" },
+    hilly:  { bg: "#1a2e14", grid: "rgba(79,122,62,0.2)" },
+    urban:  { bg: "#1e2430", grid: "rgba(148,163,184,0.18)" },
+    desert: { bg: "#3a2a14", grid: "rgba(212,165,116,0.2)" },
+};
+async function setTerrain(name) {
+    const r = await apiPost("/api/environment", { terrain: name });
+    const z = r.zone || r.active_zone;
+    const fileOk = r.webots_file || r.webots_synced;
+    const live = r.controller_running || r.webots_tcp;
+    document.getElementById("terrainLabel").textContent = live
+        ? `التضاريس: ${name} ✓ وصلت لـ Webots`
+        : (fileOk
+            ? `التضاريس: ${name} ✓ كُتبت للأوامر — اضغط ▶ في Webots إن لم تنتقل`
+            : `التضاريس: ${name}`);
+    applyMapTerrain(name, z);
+    if (!live) {
+        document.getElementById("physicsHint").textContent =
+            "أمر البيئة محفوظ. في Webots: Reload world ثم ▶ — الطائرة ستنتقل وتقلع تلقائياً.";
+    }
+    refresh();
+}
+function applyMapTerrain(name, zone) {
+    const t = TERRAIN_MAP[name] || TERRAIN_MAP.flat;
+    const map = document.getElementById("map");
+    map.style.backgroundColor = t.bg;
+    map.style.backgroundImage =
+        `linear-gradient(${t.grid} 1px, transparent 1px), linear-gradient(90deg, ${t.grid} 1px, transparent 1px)`;
+    // Draw active zone rectangle
+    if (zoneOverlay) zoneOverlay.remove();
+    const bounds = zone?.bounds;
+    if (!bounds || bounds.length < 4) return;
+    const [xmin, xmax, ymin, ymax] = bounds;
+    const tl = worldToPx(xmin, ymax, map);
+    const br = worldToPx(xmax, ymin, map);
+    zoneOverlay = document.createElement("div");
+    zoneOverlay.style.cssText = `position:absolute;border:2px solid #f59e0b;background:rgba(245,158,11,0.08);pointer-events:none;z-index:2;left:${tl.left}px;top:${tl.top}px;width:${br.left-tl.left}px;height:${br.top-tl.top}px;`;
+    const label = document.createElement("div");
+    label.style.cssText = "position:absolute;top:2px;right:4px;font-size:10px;color:#fbbf24;";
+    label.textContent = "حدود البيئة";
+    zoneOverlay.appendChild(label);
+    map.appendChild(zoneOverlay);
+}
+
+async function refresh() {
+    try {
+        const s = await apiGet("/api/gcs/snapshot");
+        const st = s.state || {};
+        const src = s.physics_source || "soft";
+        document.getElementById("sourceBadge").textContent =
+            src === "webots"
+                ? "المصدر: Webots 3D (المجسم = الأرقام)"
+                : "المصدر: Soft-Sim (أرقام فقط — Webots لن يتحرك!)";
+        // لا تُعد كتابتها إلى soft إذا كان المستخدم اختار webots وهو ينتظر الاتصال
+        if (src === "webots") {
+            document.getElementById("physicsEngine").value = "webots";
+        }
+        const wb = s.webots || {};
+        updateBridgeBadge(wb);
+        if (document.getElementById("physicsEngine").value === "webots" && !wb.controller_connected && src !== "webots") {
+            document.getElementById("physicsHint").textContent =
+                "Webots محدد لكن غير متصل — اضغط ▶ تشغيل، ثم في Webots: Reload world ثم ▶";
+        }
+        if (src === "webots" && (wb.has_frame || wb.controller_connected || wb.controller_running)) {
+            startCam();
+        }
+
+        document.getElementById("v-alt").textContent = (st.altitude ?? 0).toFixed(2) + " m";
+        document.getElementById("v-spd").textContent = (st.speed ?? 0).toFixed(2) + " m/s";
+        document.getElementById("v-hdg").textContent = (st.heading_deg ?? 0).toFixed(0) + "°";
+        document.getElementById("v-bat").textContent = (s.battery_pct ?? 0).toFixed(0) + "%";
+        document.getElementById("v-ctrl").textContent = s.controller || "-";
+        document.getElementById("v-est").textContent = (s.estimator || "-") + (src === "webots" ? "/3D" : "");
+
+        const sel = document.getElementById("ctrlSel");
+        if (!sel.options.length && (s.controllers || []).length) {
+            (s.controllers || []).forEach(c => {
+                const o = document.createElement("option"); o.value=c; o.textContent=c; sel.appendChild(o);
+            });
+        }
+        if (s.controller) sel.value = s.controller;
+
+        // Use TRUE attitude from physics source (fixes upside-down HUD vs soft estimate)
+        const att = st.attitude_deg || [0,0,0];
+        drawHorizon(att[0] || 0, att[1] || 0);
+        drawCompass(st.heading_deg || 0);
+
+        const map = document.getElementById("map");
+        const pos = st.position || [0,0,0];
+        const p = worldToPx(pos[0], pos[1], map);
+        const drone = document.getElementById("drone");
+        drone.style.left = p.left + "px";
+        drone.style.top = p.top + "px";
+
+        const motors = document.getElementById("motors");
+        motors.innerHTML = (s.motors || [0,0,0,0]).map((m,i) => `
+            <div class="flex items-center gap-2 text-[10px]">
+                <span class="w-8 text-slate-400">M${i+1}</span>
+                <div class="flex-1 bg-slate-800 h-2 rounded"><div class="bg-sky-400 h-2 rounded" style="width:${Math.min(100, Math.abs(m)*100)}%"></div></div>
+            </div>`).join("");
+
+        document.getElementById("missionBox").textContent = JSON.stringify({
+            active: s.mission?.active || {status:"idle"},
+            webots: s.webots || {},
+            physics_source: src,
+        }, null, 2);
+        document.getElementById("envBox").textContent = JSON.stringify(s.environment || {}, null, 2);
+        if (s.environment?.terrain) {
+            document.getElementById("terrainLabel").textContent = "التضاريس: " + s.environment.terrain;
+            applyMapTerrain(s.environment.terrain, s.environment.zone);
+        }
+        if (s.webots?.telemetry?.camera) {
+            document.getElementById("camLabel").textContent = "الكاميرا: " + s.webots.telemetry.camera;
+        }
+        document.getElementById("logBox").innerHTML = (s.logs || []).slice().reverse().map(l =>
+            `<div><span class="text-slate-500">${new Date(l.t*1000).toLocaleTimeString("ar")}</span> <span class="${l.level==='error'?'text-rose-400':'text-slate-300'}">${l.message}</span></div>`
+        ).join("") || '<div class="text-slate-500">لا سجلات بعد</div>';
+        document.getElementById("telInfo").textContent =
+            `src=${src} soft=${s.soft_sim_running} frames=${s.telemetry_frames}`;
+
+        ensureAltChart();
+        // Both series from SAME physics source (no soft-hat vs webots-true mismatch)
+        const zTrue = st.altitude || 0;
+        const zHat = (st.x_hat && st.x_hat[2] != null) ? st.x_hat[2] : zTrue;
+        altBuf.t.push((s.time||0).toFixed(1));
+        altBuf.z.push(zTrue);
+        altBuf.zh.push(zHat);
+        if (altBuf.t.length > 60) { altBuf.t.shift(); altBuf.z.shift(); altBuf.zh.shift(); }
+        altChart.data.labels = altBuf.t;
+        altChart.data.datasets[0].label = src === "webots" ? "Z Webots" : "Z true";
+        altChart.data.datasets[1].label = src === "webots" ? "Z filt" : "Z hat";
+        altChart.data.datasets[0].data = altBuf.z;
+        altChart.data.datasets[1].data = altBuf.zh;
+        altChart.update();
+
+        if (src === "webots" && !document.getElementById("cam").src.includes("frame.jpg")) {
+            startCam();
+        }
+    } catch (err) {
+        document.getElementById("logBox").innerHTML =
+            `<div class="text-rose-300">فشل GCS API: ${err.message}<br>شغّل start_server.bat أو start_gcs.bat (يلزم خادم v3)</div>`;
+    }
+}
+
+async function bootstrapGcs() {
+    // لا تشغّل Soft-Sim تلقائياً إذا كان المستخدم يريد Webots — انتظر اختياره
+    document.getElementById("physicsHint").textContent =
+        "اختر Webots 3D للمجسم، أو Soft-Sim للأرقام فقط، ثم ▶ تشغيل.";
+    await refresh();
+}
+
+bootstrapGcs();
+setInterval(() => refresh().catch(()=>{}), 400);
+</script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إعداد متحكم LQG</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div id="error-alert" class="hidden mb-4 bg-rose-500/10 border border-rose-500/30 text-rose-300 px-4 py-3 rounded-xl text-sm"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-5 space-y-4">
+            <div class="glass-panel p-5 rounded-2xl space-y-3">
+                <h2 class="font-bold border-b border-slate-700 pb-2">LQGControllerSettings</h2>
+                <input id="setting_name" value="LQG Hover Custom" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                <input id="setting_desc" value="إعداد محفوظ في قاعدة البيانات" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                <label class="text-xs text-slate-400">Q (12)</label>
+                <input id="q_diag" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-xs font-mono">
+                <label class="text-xs text-slate-400">R (4)</label>
+                <input id="r_diag" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-xs font-mono">
+                <label class="text-xs text-slate-400">W (12)</label>
+                <input id="w_diag" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-xs font-mono">
+                <label class="text-xs text-slate-400">V (12)</label>
+                <input id="v_diag" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-xs font-mono">
+                <button onclick="computeOnly()" class="w-full bg-slate-800 border border-sky-500/30 text-sky-300 py-2.5 rounded-xl text-sm">حساب K و L فقط</button>
+                <button onclick="saveSetting()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl text-sm">حفظ الإعداد في قاعدة البيانات</button>
+            </div>
+        </div>
+        <div class="lg:col-span-7 space-y-4">
+            <div class="glass-panel p-5 rounded-2xl">
+                <div class="flex justify-between mb-3">
+                    <h3 class="font-bold text-sm">مصفوفة K</h3>
+                    <span id="status-k" class="text-xs text-amber-400">بانتظار الحساب</span>
+                </div>
+                <div id="matrix-k" class="text-[10px] font-mono text-sky-300 overflow-x-auto whitespace-pre"></div>
+            </div>
+            <div class="glass-panel p-5 rounded-2xl">
+                <h3 class="font-bold text-sm mb-3">مصفوفة L</h3>
+                <div id="matrix-l" class="text-[10px] font-mono text-emerald-300 overflow-x-auto whitespace-pre"></div>
+            </div>
+            <div class="glass-panel p-5 rounded-2xl">
+                <h3 class="font-bold text-sm mb-3">الإعدادات المحفوظة</h3>
+                <div id="settings-list" class="space-y-2 text-xs"></div>
+            </div>
+        </div>
+    </div>
+</div>
+    <script src="js/main.js"></script>
+    <script>
+function showErr(msg) {
+    const el = document.getElementById("error-alert");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+}
+function hideErr() { document.getElementById("error-alert").classList.add("hidden"); }
+
+function readWeights() {
+    return {
+        q_diag: parseDiagCsv(document.getElementById("q_diag").value, 12, "Q"),
+        r_diag: parseDiagCsv(document.getElementById("r_diag").value, 4, "R"),
+        w_diag: parseDiagCsv(document.getElementById("w_diag").value, 12, "W"),
+        v_diag: parseDiagCsv(document.getElementById("v_diag").value, 12, "V")
+    };
+}
+
+function showMatrix(id, matrix) {
+    document.getElementById(id).textContent = (matrix || []).map(r => r.map(v => Number(v).toFixed(4)).join("\t")).join("\n");
+}
+
+async function computeOnly() {
+    try {
+        hideErr();
+        const w = readWeights();
+        saveLabConfig({ lqg: w });
+        const data = await apiPost("/api/lqg/compute", { drone: getLabConfig().drone, ...w });
+        showMatrix("matrix-k", data.K_gain || data.K);
+        showMatrix("matrix-l", data.L_gain || data.L);
+        document.getElementById("status-k").innerText = "تم الحساب";
+        document.getElementById("status-k").className = "text-xs text-emerald-400";
+    } catch (e) { showErr(e.message); }
+}
+
+async function saveSetting() {
+    try {
+        hideErr();
+        const w = readWeights();
+        const data = await apiPost("/api/controller/settings", {
+            setting_name: document.getElementById("setting_name").value,
+            description: document.getElementById("setting_desc").value,
+            drone: getLabConfig().drone,
+            compute_gains: true,
+            ...w
+        });
+        saveSelection({ controller_setting_id: data.controller_setting_id });
+        saveLabConfig({ lqg: w });
+        showMatrix("matrix-k", data.K_gain);
+        showMatrix("matrix-l", data.L_gain);
+        document.getElementById("status-k").innerText = "محفوظ #" + data.controller_setting_id;
+        await loadSettings();
+    } catch (e) { showErr(e.message); }
+}
+
+async function loadSettings() {
+    const data = await apiGet("/api/controller/settings");
+    const box = document.getElementById("settings-list");
+    box.innerHTML = "";
+    data.settings.forEach(s => {
+        const div = document.createElement("div");
+        div.className = "flex justify-between gap-2 border border-slate-800 rounded-xl px-3 py-2";
+        div.innerHTML = `<span>#${s.controller_setting_id} — ${s.setting_name}</span>
+            <button class="text-sky-400" onclick='useSetting(${JSON.stringify(s).replace(/'/g, "")})'>استخدام</button>`;
+        // safer approach:
+        div.querySelector("button").onclick = () => useSetting(s);
+        box.appendChild(div);
+    });
+}
+
+function useSetting(s) {
+    saveSelection({ controller_setting_id: s.controller_setting_id });
+    saveLabConfig({ lqg: { q_diag: s.q_diag, r_diag: s.r_diag, w_diag: s.w_diag, v_diag: s.v_diag } });
+    document.getElementById("q_diag").value = (s.q_diag || []).join(", ");
+    document.getElementById("r_diag").value = (s.r_diag || []).join(", ");
+    document.getElementById("w_diag").value = (s.w_diag || []).join(", ");
+    document.getElementById("v_diag").value = (s.v_diag || []).join(", ");
+    alert("تم ربط إعداد LQG #" + s.controller_setting_id);
+}
+
+window.onload = async () => {
+    renderHeader("controller");
+    const cfg = getLabConfig();
+    document.getElementById("q_diag").value = cfg.lqg.q_diag.join(", ");
+    document.getElementById("r_diag").value = cfg.lqg.r_diag.join(", ");
+    document.getElementById("w_diag").value = cfg.lqg.w_diag.join(", ");
+    document.getElementById("v_diag").value = cfg.lqg.v_diag.join(", ");
+    try { await loadSettings(); await computeOnly(); } catch (e) { showErr(e.message); }
+};
+</script>
+</body>
+</html>

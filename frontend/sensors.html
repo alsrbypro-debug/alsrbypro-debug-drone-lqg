@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة الحساسات - Sensor Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <div class="glass-panel p-3 rounded-xl">
+            <p class="text-[11px] text-slate-400">عدد الحساسات</p>
+            <p id="stat-count" class="text-xl font-bold text-sky-400">-</p>
+        </div>
+        <div class="glass-panel p-3 rounded-xl">
+            <p class="text-[11px] text-slate-400">نشطة</p>
+            <p id="stat-ok" class="text-xl font-bold text-emerald-400">-</p>
+        </div>
+        <div class="glass-panel p-3 rounded-xl">
+            <p class="text-[11px] text-slate-400">معطّلة / فشل</p>
+            <p id="stat-bad" class="text-xl font-bold text-rose-400">-</p>
+        </div>
+        <div class="glass-panel p-3 rounded-xl">
+            <p class="text-[11px] text-slate-400">آخر تحديث</p>
+            <p id="stat-clock" class="text-sm font-bold text-amber-300">-</p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-5 space-y-3">
+            <div class="glass-panel p-4 rounded-2xl">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-bold text-slate-200">الحساسات الحية</h2>
+                    <button onclick="feedDemo()" class="text-xs px-3 py-1.5 rounded-lg border border-sky-500/40 text-sky-300">تغذية تجريبية</button>
+                </div>
+                <div id="sensor-list" class="space-y-2 max-h-[520px] overflow-y-auto"></div>
+            </div>
+        </div>
+
+        <div class="lg:col-span-7 space-y-4">
+            <div class="glass-panel p-4 rounded-2xl">
+                <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
+                    <h2 class="font-bold text-slate-200">رسم المخرجات: <span id="plot-name" class="text-sky-400">-</span></h2>
+                    <select id="channel-select" class="bg-slate-900/80 border border-slate-700 rounded-lg p-2 text-xs"></select>
+                </div>
+                <div class="h-56"><canvas id="sensorChart"></canvas></div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <h2 class="font-bold text-slate-200 mb-2">القيم الحالية</h2>
+                <pre id="values-box" class="text-xs text-slate-300 bg-black/30 rounded-xl p-3 overflow-auto max-h-48">اختر حساساً...</pre>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="js/main.js"></script>
+<script>
+    requireAuth("sensors");
+    renderAppShell("sensors");
+
+    let selectedName = null;
+    let chart = null;
+    const historyBuf = {}; // name -> {t:[], channels:{k:[]}}
+
+    function statusColor(st) {
+        if (st === "ok") return "text-emerald-400";
+        if (st === "degraded" || st === "calibrating") return "text-amber-400";
+        if (st === "failed" || st === "disabled") return "text-rose-400";
+        return "text-slate-400";
+    }
+
+    function ensureChart() {
+        if (chart) return chart;
+        const ctx = document.getElementById("sensorChart").getContext("2d");
+        chart = new Chart(ctx, {
+            type: "line",
+            data: { labels: [], datasets: [{ label: "value", data: [], borderColor: "#38bdf8", tension: 0.2, pointRadius: 0 }] },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                scales: {
+                    x: { ticks: { color: "#94a3b8", maxTicksLimit: 6 }, grid: { color: "rgba(148,163,184,0.1)" } },
+                    y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.1)" } }
+                },
+                plugins: { legend: { labels: { color: "#cbd5e1" } } }
+            }
+        });
+        return chart;
+    }
+
+    function pushHistory(name, values, ts) {
+        if (!historyBuf[name]) historyBuf[name] = { t: [], channels: {} };
+        const h = historyBuf[name];
+        h.t.push(ts);
+        Object.entries(values || {}).forEach(([k, v]) => {
+            if (!h.channels[k]) h.channels[k] = [];
+            h.channels[k].push(Number(v));
+            if (h.channels[k].length > 80) h.channels[k].shift();
+        });
+        if (h.t.length > 80) h.t.shift();
+    }
+
+    function renderPlot() {
+        if (!selectedName || !historyBuf[selectedName]) return;
+        const h = historyBuf[selectedName];
+        const keys = Object.keys(h.channels);
+        const sel = document.getElementById("channel-select");
+        const prev = sel.value;
+        sel.innerHTML = keys.map(k => `<option value="${k}">${k}</option>`).join("");
+        if (keys.includes(prev)) sel.value = prev;
+        const ch = sel.value || keys[0];
+        if (!ch) return;
+        const c = ensureChart();
+        c.data.labels = h.t.map((_, i) => i);
+        c.data.datasets[0].label = `${selectedName}.${ch}`;
+        c.data.datasets[0].data = h.channels[ch] || [];
+        c.update();
+    }
+
+    async function toggleSensor(name, enabled) {
+        await apiPost("/api/sensors/toggle", { name, enabled });
+        await refresh();
+    }
+
+    async function calibrateSensor(name) {
+        await apiPost("/api/sensors/calibrate", { name });
+        await refresh();
+    }
+
+    function selectSensor(name, values) {
+        selectedName = name;
+        document.getElementById("plot-name").textContent = name;
+        document.getElementById("values-box").textContent = JSON.stringify(values || {}, null, 2);
+        renderPlot();
+    }
+
+    function renderList(snap) {
+        const latestByName = {};
+        Object.values(snap.latest || {}).forEach(d => { latestByName[d.name] = d; });
+        const box = document.getElementById("sensor-list");
+        box.innerHTML = (snap.sensors || []).map(s => {
+            const st = s.health?.status || "no_data";
+            const hz = (s.health?.update_hz || 0).toFixed(1);
+            const latest = latestByName[s.name];
+            if (latest) pushHistory(s.name, latest.values, latest.timestamp);
+            const vals = latest ? Object.entries(latest.values || {}).slice(0, 3).map(([k,v]) => `${k}:${Number(v).toFixed(2)}`).join(" | ") : "لا بيانات";
+            return `
+            <div class="border border-slate-700/60 rounded-xl p-3 bg-slate-900/40">
+                <div class="flex items-start justify-between gap-2">
+                    <button class="text-right flex-1" onclick='selectSensor(${JSON.stringify(s.name)}, ${JSON.stringify(latest?.values || {})})'>
+                        <div class="font-bold text-sm text-slate-100">${s.name}</div>
+                        <div class="text-[11px] text-slate-400">${s.kind} · ${hz} Hz · ${vals}</div>
+                        <div class="text-[11px] ${statusColor(st)}">الحالة: ${st} · معايرة: ${s.calibrated ? "نعم" : "لا"}</div>
+                    </button>
+                    <div class="flex flex-col gap-1">
+                        <label class="text-[10px] text-slate-400 flex items-center gap-1">
+                            <input type="checkbox" ${s.enabled ? "checked" : ""} onchange="toggleSensor('${s.name}', this.checked)"> تفعيل
+                        </label>
+                        <button class="text-[10px] text-amber-300 border border-amber-500/30 rounded px-2 py-0.5" onclick="calibrateSensor('${s.name}')">معايرة</button>
+                    </div>
+                </div>
+            </div>`;
+        }).join("");
+
+        const sensors = snap.sensors || [];
+        document.getElementById("stat-count").textContent = sensors.length;
+        document.getElementById("stat-ok").textContent = sensors.filter(s => s.enabled && s.health?.status === "ok").length;
+        document.getElementById("stat-bad").textContent = sensors.filter(s => !s.enabled || ["failed","disabled"].includes(s.health?.status)).length;
+        document.getElementById("stat-clock").textContent = snap.clock ? new Date(snap.clock * 1000).toLocaleTimeString("ar") : "-";
+        if (selectedName) renderPlot();
+    }
+
+    async function refresh() {
+        try {
+            const snap = await apiGet("/api/sensors/snapshot");
+            if (!snap.sensors || !snap.sensors.length) {
+                document.getElementById("sensor-list").innerHTML =
+                    '<p class="text-xs text-amber-300">لا حساسات — تأكد أن الخادم v3 وأن Soft-Sim يعمل.</p>';
+                return;
+            }
+            renderList(snap);
+        } catch (err) {
+            document.getElementById("sensor-list").innerHTML =
+                `<p class="text-xs text-rose-300">فشل جلب الحساسات: ${err.message}</p>`;
+        }
+    }
+
+    async function feedDemo() {
+        const t = Date.now() / 1000;
+        await apiPost("/api/sensors/feed", {
+            truth: {
+                x: Math.sin(t) * 2, y: Math.cos(t) * 2, z: 3 + 0.2 * Math.sin(t * 0.5),
+                vx: 0.1, vy: 0.0, vz: 0.0,
+                roll: 0.02, pitch: -0.01, yaw: t % 6.28,
+                p: 0, q: 0, r: 0.05,
+                ax: 0, ay: 0, az: 9.81,
+                alt: 3 + 0.2 * Math.sin(t * 0.5),
+                heading: t % 6.28,
+                range: 3
+            }
+        });
+    }
+
+    async function bootstrap() {
+        // لا تشغّل Soft-Sim هنا حتى لا تتعارض أرقامه مع Webots 3D
+        try {
+            await feedDemo();
+        } catch (_) {}
+        await refresh();
+    }
+
+    document.getElementById("channel-select").addEventListener("change", renderPlot);
+    bootstrap();
+    setInterval(() => { refresh().catch(() => {}); }, 800);
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تقدير الحالة — KF / EKF / UKF</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-4 space-y-3">
+            <div class="glass-panel p-4 rounded-2xl space-y-3">
+                <h2 class="font-bold border-b border-slate-700 pb-2">إعدادات التقدير</h2>
+                <div>
+                    <label class="text-xs text-slate-400">المقدر النشط</label>
+                    <select id="est" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm">
+                        <option value="kf">Classical KF</option>
+                        <option value="ekf">Extended KF (EKF)</option>
+                        <option value="ukf">Unscented KF (UKF)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-xs text-slate-400">وضع الدمج (Sensor Fusion)</label>
+                    <select id="fusion" class="w-full bg-slate-900 border border-slate-700 rounded-xl p-2.5 text-sm">
+                        <option value="gps_imu">GPS + IMU</option>
+                        <option value="gps_imu_compass">GPS + IMU + Compass</option>
+                        <option value="gps_imu_camera">GPS + IMU + Camera</option>
+                        <option value="gps_imu_lidar">GPS + IMU + LiDAR</option>
+                    </select>
+                </div>
+                <button onclick="apply()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl">تطبيق</button>
+                <button onclick="apiPost('/api/sim/start',{target_z:3}).then(load)" class="w-full border border-sky-500/40 text-sky-300 py-2 rounded-xl text-sm">تشغيل محاكاة للتقدير</button>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <h3 class="font-bold mb-2 text-sm">التقدير الحالي</h3>
+                <pre id="estBox" class="text-[11px] text-slate-300 max-h-64 overflow-auto">-</pre>
+            </div>
+        </div>
+        <div class="lg:col-span-8 space-y-4">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[10px] text-slate-400">الثقة</p><p id="conf" class="font-bold text-emerald-400">-</p></div>
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[10px] text-slate-400">Z تقدير</p><p id="zhat" class="font-bold text-sky-400">-</p></div>
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[10px] text-slate-400">Z حقيقي</p><p id="ztrue" class="font-bold text-amber-400">-</p></div>
+                <div class="glass-panel p-3 rounded-xl"><p class="text-[10px] text-slate-400">Innovation ‖y‖</p><p id="innov" class="font-bold text-rose-300">-</p></div>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl h-56"><canvas id="errChart"></canvas></div>
+            <div class="glass-panel p-4 rounded-2xl h-56"><canvas id="covChart"></canvas></div>
+        </div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+requireAuth("estimation");
+renderAppShell("estimation");
+let errChart, covChart;
+
+function ensure() {
+    if (!errChart) {
+        errChart = new Chart(document.getElementById("errChart"), {
+            type:"line",
+            data:{labels:[], datasets:[
+                {label:"Z true", data:[], borderColor:"#38bdf8", pointRadius:0, tension:.2},
+                {label:"Z hat", data:[], borderColor:"#f59e0b", pointRadius:0, tension:.2}
+            ]},
+            options:{responsive:true, maintainAspectRatio:false, animation:false,
+                plugins:{legend:{labels:{color:"#cbd5e1"}}},
+                scales:{x:{ticks:{color:"#64748b", maxTicksLimit:6}}, y:{ticks:{color:"#64748b"}}}}
+        });
+    }
+    if (!covChart) {
+        covChart = new Chart(document.getElementById("covChart"), {
+            type:"line",
+            data:{labels:[], datasets:[
+                {label:"Pzz (cov altitude)", data:[], borderColor:"#a78bfa", pointRadius:0, tension:.2}
+            ]},
+            options:{responsive:true, maintainAspectRatio:false, animation:false,
+                plugins:{legend:{labels:{color:"#cbd5e1"}}},
+                scales:{x:{ticks:{color:"#64748b", maxTicksLimit:6}}, y:{ticks:{color:"#64748b"}}}}
+        });
+    }
+}
+
+async function apply() {
+    await apiPost("/api/estimators/select", { name: document.getElementById("est").value });
+    await apiPost("/api/estimators/fusion", { mode: document.getElementById("fusion").value });
+    await load();
+}
+
+async function load() {
+    ensure();
+    const snap = await apiGet("/api/gcs/snapshot");
+    const hist = await apiGet("/api/estimators/history");
+    const est = snap.estimate || {};
+    document.getElementById("est").value = snap.estimator || "kf";
+    document.getElementById("fusion").value = snap.fusion_mode || "gps_imu";
+    document.getElementById("estBox").textContent = JSON.stringify(est, null, 2);
+    document.getElementById("conf").textContent = (est.confidence ?? 0).toFixed(3);
+    document.getElementById("zhat").textContent = ((est.state||[])[2] ?? 0).toFixed(3);
+    document.getElementById("ztrue").textContent = (snap.state?.altitude ?? 0).toFixed(3);
+    const innov = est.innovation || [];
+    const nrm = Math.sqrt(innov.reduce((a,b)=>a+b*b,0));
+    document.getElementById("innov").textContent = nrm.toFixed(4);
+
+    const t = hist.time || [];
+    const zt = (hist.x_true||[]).map(r => r[2]);
+    const zh = (hist.x_hat||[]).map(r => r[2]);
+    errChart.data.labels = t.map(v => Number(v).toFixed(1));
+    errChart.data.datasets[0].data = zt;
+    errChart.data.datasets[1].data = zh;
+    errChart.update();
+
+    const cov = (est.covariance || [])[2] ? (est.covariance[2][2] || 0) : 0;
+    covChart.data.labels.push(Number(snap.time||0).toFixed(1));
+    covChart.data.datasets[0].data.push(cov);
+    if (covChart.data.labels.length > 80) {
+        covChart.data.labels.shift();
+        covChart.data.datasets[0].data.shift();
+    }
+    covChart.update();
+}
+
+load();
+setInterval(() => load().catch(()=>{}), 600);
+</script>
+</body>
+</html>

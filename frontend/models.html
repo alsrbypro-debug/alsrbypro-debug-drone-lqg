@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>إدارة نماذج الطائرة</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 space-y-6">
+            <div class="glass-panel p-5 rounded-2xl space-y-3">
+                <h2 class="font-bold text-slate-200 border-b border-slate-700 pb-2">إضافة نموذج AircraftModels</h2>
+                <input id="model_name" placeholder="اسم النموذج" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                <input id="model_desc" placeholder="الوصف" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                <button onclick="createModel()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl text-sm">حفظ النموذج</button>
+            </div>
+            <div class="glass-panel p-5 rounded-2xl space-y-3">
+                <h2 class="font-bold text-slate-200 border-b border-slate-700 pb-2">إضافة إصدار AircraftVersions</h2>
+                <select id="model_select" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm"></select>
+                <input id="version_name" placeholder="اسم الإصدار" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                <input id="version_tag" placeholder="وسم الإصدار (مثل v2)" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm">
+                <div class="grid grid-cols-2 gap-2">
+                    <input id="mass" type="number" step="0.01" value="1.2" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Mass">
+                    <input id="g_val" type="number" step="0.01" value="9.81" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="g">
+                    <input id="ixx" type="number" step="0.001" value="0.015" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Ixx">
+                    <input id="iyy" type="number" step="0.001" value="0.015" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Iyy">
+                    <input id="izz" type="number" step="0.001" value="0.03" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="Izz">
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    <input id="length" type="number" step="0.01" value="0.45" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="الطول">
+                    <input id="width" type="number" step="0.01" value="0.45" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="العرض">
+                    <input id="height" type="number" step="0.01" value="0.12" class="bg-slate-900/80 border border-slate-700 rounded-xl p-2 text-sm" placeholder="الارتفاع">
+                </div>
+                <input type="hidden" id="edit_version_id" value="">
+                <button onclick="createVersion()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl text-sm">حفظ إصدار جديد</button>
+                <button onclick="updateVersion()" class="w-full bg-amber-600/80 text-white font-bold py-2.5 rounded-xl text-sm">تحديث الإصدار المحدد</button>
+                <button onclick="previewMatrices()" class="w-full bg-slate-800 border border-slate-600 text-sky-300 font-medium py-2.5 rounded-xl text-sm">معاينة مصفوفات A,B</button>
+            </div>
+        </div>
+        <div class="lg:col-span-8 space-y-6">
+            <div class="glass-panel p-5 rounded-2xl">
+                <h2 class="font-bold mb-4">النماذج والإصدارات المحفوظة</h2>
+                <div id="models-list" class="space-y-4 text-sm"></div>
+            </div>
+            <div class="glass-panel p-5 rounded-2xl overflow-x-auto">
+                <h3 class="font-bold mb-3 text-sm">مصفوفة A</h3>
+                <pre id="matrix-a" class="text-[10px] text-sky-300 font-mono whitespace-pre overflow-x-auto"></pre>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+async function loadModels() {
+    const data = await apiGet("/api/aircraft/models");
+    const list = document.getElementById("models-list");
+    const select = document.getElementById("model_select");
+    list.innerHTML = "";
+    select.innerHTML = "";
+    data.models.forEach(m => {
+        select.innerHTML += `<option value="${m.aircraft_model_id}">${m.model_name}</option>`;
+        const box = document.createElement("div");
+        box.className = "border border-slate-800 rounded-xl p-4";
+        box.innerHTML = `<div class="font-bold text-sky-300">${m.model_name}</div>
+            <p class="text-xs text-slate-500 mb-2">${m.description || ""}</p>
+            ${(m.versions || []).map(v => `
+                <div class="flex flex-wrap justify-between gap-2 py-2 border-t border-slate-800/80 text-xs">
+                    <span>${v.version_name} — m=${v.mass} | L=${v.length||"-"} W=${v.width||"-"} H=${v.height||"-"}</span>
+                    <span class="flex gap-2">
+                        <button type="button" class="text-amber-300 btn-edit">تعديل</button>
+                        <button type="button" class="text-sky-400 btn-use">استخدام</button>
+                    </span>
+                </div>`).join("") || '<p class="text-slate-500 text-xs">لا إصدارات</p>'}`;
+        list.appendChild(box);
+        const rows = box.querySelectorAll(".border-t");
+        (m.versions || []).forEach((v, i) => {
+            const row = rows[i];
+            if (!row) return;
+            const editBtn = row.querySelector(".btn-edit");
+            const useBtn = row.querySelector(".btn-use");
+            if (editBtn) editBtn.onclick = () => fillVersion(v);
+            if (useBtn) useBtn.onclick = () => selectVersion(v.aircraft_version_id, v.mass, v.ixx, v.iyy, v.izz);
+        });
+    });
+}
+
+function fillVersion(v) {
+    document.getElementById("edit_version_id").value = v.aircraft_version_id;
+    document.getElementById("version_name").value = v.version_name || "";
+    document.getElementById("version_tag").value = v.version_tag || "";
+    document.getElementById("mass").value = v.mass;
+    document.getElementById("ixx").value = v.ixx;
+    document.getElementById("iyy").value = v.iyy;
+    document.getElementById("izz").value = v.izz;
+    document.getElementById("length").value = v.length ?? 0.45;
+    document.getElementById("width").value = v.width ?? 0.45;
+    document.getElementById("height").value = v.height ?? 0.12;
+}
+
+function selectVersion(id, mass, ixx, iyy, izz) {
+    saveSelection({ aircraft_version_id: id });
+    saveLabConfig({ drone: { mass, ixx, iyy, izz, g: 9.81 } });
+    alert("تم ربط الإصدار #" + id + " بواجهة المحاكاة");
+}
+
+async function createModel() {
+    await apiPost("/api/aircraft/models", {
+        model_name: document.getElementById("model_name").value,
+        description: document.getElementById("model_desc").value
+    });
+    await loadModels();
+}
+
+async function createVersion() {
+    const payload = {
+        aircraft_model_id: parseInt(document.getElementById("model_select").value),
+        version_name: document.getElementById("version_name").value || "Version",
+        version_tag: document.getElementById("version_tag").value || "",
+        mass: parseFloat(document.getElementById("mass").value),
+        ixx: parseFloat(document.getElementById("ixx").value),
+        iyy: parseFloat(document.getElementById("iyy").value),
+        izz: parseFloat(document.getElementById("izz").value),
+        length: parseFloat(document.getElementById("length").value),
+        width: parseFloat(document.getElementById("width").value),
+        height: parseFloat(document.getElementById("height").value)
+    };
+    const res = await apiPost("/api/aircraft/versions", payload);
+    document.getElementById("edit_version_id").value = "";
+    saveSelection({ aircraft_version_id: res.aircraft_version_id });
+    saveLabConfig({ drone: { mass: payload.mass, ixx: payload.ixx, iyy: payload.iyy, izz: payload.izz, g: parseFloat(document.getElementById("g_val").value) } });
+    await loadModels();
+}
+
+async function updateVersion() {
+    const id = document.getElementById("edit_version_id").value;
+    if (!id) {
+        alert("اختر إصدارًا عبر زر تعديل أولًا");
+        return;
+    }
+    await apiPut(`/api/aircraft/versions/${id}`, {
+        version_name: document.getElementById("version_name").value || "Version",
+        version_tag: document.getElementById("version_tag").value || "",
+        mass: parseFloat(document.getElementById("mass").value),
+        ixx: parseFloat(document.getElementById("ixx").value),
+        iyy: parseFloat(document.getElementById("iyy").value),
+        izz: parseFloat(document.getElementById("izz").value),
+        length: parseFloat(document.getElementById("length").value),
+        width: parseFloat(document.getElementById("width").value),
+        height: parseFloat(document.getElementById("height").value)
+    });
+    await loadModels();
+    alert("تم تحديث الإصدار #" + id);
+}
+
+async function previewMatrices() {
+    const drone = {
+        mass: parseFloat(document.getElementById("mass").value),
+        ixx: parseFloat(document.getElementById("ixx").value),
+        iyy: parseFloat(document.getElementById("iyy").value),
+        izz: parseFloat(document.getElementById("izz").value),
+        g: parseFloat(document.getElementById("g_val").value)
+    };
+    const data = await apiPost("/api/drone/matrices", drone);
+    document.getElementById("matrix-a").textContent = data.A.map(r => r.map(v => v.toFixed(3)).join("\t")).join("\n");
+}
+
+window.onload = async () => {
+    renderHeader("models");
+    try { await loadModels(); } catch (e) { alert(e.message); }
+};
+</script>
+</body>
+</html>

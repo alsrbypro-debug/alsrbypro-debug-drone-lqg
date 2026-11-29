@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لوحة التحكم الرئيسية - LQG Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="glass-panel p-4 rounded-2xl border-r-4 border-sky-400">
+            <p class="text-xs text-slate-400">التجارب <span id="scope-tag" class="text-slate-500"></span></p>
+            <h3 id="stat-exp" class="text-2xl font-bold text-sky-400 mt-1">-</h3>
+        </div>
+        <div class="glass-panel p-4 rounded-2xl border-r-4 border-emerald-400">
+            <p class="text-xs text-slate-400">إصدارات الطائرة</p>
+            <h3 id="stat-versions" class="text-2xl font-bold text-emerald-400 mt-1">-</h3>
+        </div>
+        <div class="glass-panel p-4 rounded-2xl border-r-4 border-amber-400">
+            <p class="text-xs text-slate-400">إعدادات LQG</p>
+            <h3 id="stat-settings" class="text-2xl font-bold text-amber-400 mt-1">-</h3>
+        </div>
+        <div class="glass-panel p-4 rounded-2xl border-r-4 border-cyan-400">
+            <p class="text-xs text-slate-400">متوسط الاستقرار</p>
+            <h3 id="stat-stability" class="text-2xl font-bold text-cyan-400 mt-1">-</h3>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        <a href="gcs.html" class="glass-panel p-5 rounded-2xl hover:border-sky-400/50 transition">
+            <h3 class="font-bold text-sky-300 mb-1">Ground Control Station</h3>
+            <p class="text-xs text-slate-400">محطة أرضية احترافية: خريطة، أفق اصطناعي، تيليمتری، طوارئ</p>
+        </a>
+        <a href="simulation.html" class="glass-panel p-5 rounded-2xl hover:border-sky-400/50 transition">
+            <h3 class="font-bold text-sky-300 mb-1">تشغيل محاكاة</h3>
+            <p class="text-xs text-slate-400">Webots 3D أو رقمي LQG مع الحفظ في قاعدة البيانات</p>
+        </a>
+        <a href="sensors.html" class="glass-panel p-5 rounded-2xl hover:border-cyan-400/50 transition">
+            <h3 class="font-bold text-cyan-300 mb-1">لوحة الحساسات</h3>
+            <p class="text-xs text-slate-400">مراقبة GPS/IMU/الكاميرا والارتفاع مع الصحة والمعايرة</p>
+        </a>
+        <a href="estimation.html" class="glass-panel p-5 rounded-2xl hover:border-violet-400/50 transition">
+            <h3 class="font-bold text-violet-300 mb-1">تقدير الحالة</h3>
+            <p class="text-xs text-slate-400">KF / EKF / UKF ودمج الحساسات</p>
+        </a>
+        <a href="mission.html" class="glass-panel p-5 rounded-2xl hover:border-emerald-400/50 transition">
+            <h3 class="font-bold text-emerald-300 mb-1">مخطط المهام</h3>
+            <p class="text-xs text-slate-400">waypoints، إقلاع، هبوط، RTL، طابور المهام</p>
+        </a>
+        <a href="analysis.html" class="glass-panel p-5 rounded-2xl hover:border-amber-400/50 transition">
+            <h3 class="font-bold text-amber-300 mb-1">تحليل الأداء</h3>
+            <p class="text-xs text-slate-400">مقارنة المتحكمات والطاقة ودقة التتبع</p>
+        </a>
+        <a href="environment.html" class="glass-panel p-5 rounded-2xl hover:border-rose-400/50 transition">
+            <h3 class="font-bold text-rose-300 mb-1">البيئة والطقس</h3>
+            <p class="text-xs text-slate-400">رياح، مطر، ضباب، إضاءة، ديناميكا خطية/لاخطية</p>
+        </a>
+        <a href="models.html" class="glass-panel p-5 rounded-2xl hover:border-emerald-400/50 transition">
+            <h3 class="font-bold text-emerald-300 mb-1">إدارة النماذج</h3>
+            <p class="text-xs text-slate-400">AircraftModels / AircraftVersions</p>
+        </a>
+        <a href="compare.html" class="glass-panel p-5 rounded-2xl hover:border-amber-400/50 transition">
+            <h3 class="font-bold text-amber-300 mb-1">مقارنة التجارب</h3>
+            <p class="text-xs text-slate-400">مقارنة مقاييس الأداء بين تجارب محفوظة</p>
+        </a>
+    </div>
+
+    <div class="glass-panel p-6 rounded-2xl">
+        <div class="flex justify-between items-center mb-4">
+            <h2 class="font-bold text-slate-200">آخر التجارب من قاعدة البيانات</h2>
+            <a href="reports.html" class="text-xs text-sky-400">عرض التقارير →</a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm text-right">
+                <thead class="text-xs text-slate-400 border-b border-slate-800">
+                    <tr>
+                        <th class="py-2">ID</th>
+                        <th>الاسم</th>
+                        <th>الكتلة</th>
+                        <th>الخطأ %</th>
+                        <th>الحالة</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="recent-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+window.onload = async () => {
+    renderHeader("dashboard");
+    try {
+        const data = await apiGet("/api/dashboard/stats");
+        document.getElementById("stat-exp").innerText = data.experiments_count;
+        document.getElementById("stat-versions").innerText = data.aircraft_versions_count;
+        document.getElementById("stat-settings").innerText = data.controller_settings_count;
+        document.getElementById("stat-stability").innerText = (data.avg_stability * 100).toFixed(1) + "%";
+        const scopeTag = document.getElementById("scope-tag");
+        if (scopeTag) scopeTag.textContent = data.scope === "all" ? "(الكل — مدير)" : "(بياناتي)";
+        const tbody = document.getElementById("recent-body");
+        tbody.innerHTML = "";
+        (data.recent_experiments || []).forEach(r => {
+            const tr = document.createElement("tr");
+            tr.className = "border-b border-slate-800/60";
+            tr.innerHTML = `
+                <td class="py-3 text-sky-400 font-mono">#${r.id}</td>
+                <td>${r.experiment_name || "-"}</td>
+                <td>${Number(r.mass).toFixed(2)}</td>
+                <td>${Number(r.error_percentage || 0).toFixed(2)}%</td>
+                <td><span class="px-2 py-1 text-xs rounded-full border ${statusBadgeClass(r.status)}">${r.status}</span></td>
+                <td><a class="text-xs text-sky-400" href="charts.html?id=${r.id}">رسوم</a></td>`;
+            tbody.appendChild(tr);
+        });
+        if (!(data.recent_experiments || []).length) {
+            tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد تجارب بعد</td></tr>`;
+        }
+    } catch (err) {
+        document.getElementById("recent-body").innerHTML =
+            `<tr><td colspan="6" class="py-6 text-center text-rose-400">${err.message}</td></tr>`;
+    }
+};
+</script>
+</body>
+</html>

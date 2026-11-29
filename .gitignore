@@ -1,0 +1,13 @@
+﻿.venv/
+venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+.env
+missions/
+results/
+downloads/
+telemetry_logs/
+*.rar
+*.zip

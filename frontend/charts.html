@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>عرض الرسوم البيانية</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="glass-panel p-5 rounded-2xl mb-6 flex flex-wrap gap-3 items-end">
+        <div class="flex-1 min-w-[200px]">
+            <label class="text-xs text-slate-400">اختر تجربة من SimulationExperiments</label>
+            <select id="exp_select" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm"></select>
+        </div>
+        <button onclick="loadCharts()" class="glow-button text-white px-5 py-2.5 rounded-xl text-sm font-bold">عرض الرسوم</button>
+        <a href="compare.html" class="text-xs text-sky-400 px-3 py-2">مقارنة تجارب →</a>
+    </div>
+    <div id="meta" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6 text-sm"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="glass-panel p-5 rounded-2xl h-80"><canvas id="zChart"></canvas></div>
+        <div class="glass-panel p-5 rounded-2xl h-80"><canvas id="uChart"></canvas></div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+let zChart, uChart;
+function init() {
+    zChart = new Chart(document.getElementById("zChart"), {
+        type: "line",
+        data: { labels: [], datasets: [
+            { label: "Altitude Z", borderColor: "#38bdf8", data: [], pointRadius: 0 },
+            { label: "Estimated Z", borderColor: "#f59e0b", data: [], borderDash: [4,4], pointRadius: 0 }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#94a3b8" } } } }
+    });
+    uChart = new Chart(document.getElementById("uChart"), {
+        type: "line",
+        data: { labels: [], datasets: [{ label: "Control U1", borderColor: "#10b981", data: [], pointRadius: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { labels: { color: "#94a3b8" } } } }
+    });
+}
+
+async function fillSelect() {
+    const data = await apiGet("/api/simulations?limit=100");
+    const sel = document.getElementById("exp_select");
+    sel.innerHTML = "";
+    data.runs.forEach(r => {
+        sel.innerHTML += `<option value="${r.id}">#${r.id} — ${r.experiment_name || "تجربة"}</option>`;
+    });
+    const params = new URLSearchParams(location.search);
+    const id = params.get("id") || getSelection().last_experiment_id;
+    if (id) sel.value = id;
+}
+
+async function loadCharts() {
+    const id = document.getElementById("exp_select").value;
+    if (!id) return alert("لا توجد تجارب");
+    const d = await apiGet(`/api/simulations/${id}`);
+    saveSelection({ last_experiment_id: parseInt(id) });
+    document.getElementById("meta").innerHTML = `
+        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">التجربة</p><p class="font-bold">${d.experiment_name}</p></div>
+        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">الطائرة</p><p class="font-bold">${d.aircraft?.version_name || "-"}</p></div>
+        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">الاستقرار</p><p class="font-bold text-emerald-400">${((d.metrics?.stability||0)*100).toFixed(1)}%</p></div>
+        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">خطأ %</p><p class="font-bold text-amber-400">${Number(d.metrics?.error_percentage||0).toFixed(2)}%</p></div>`;
+    zChart.data.labels = d.time;
+    zChart.data.datasets[0].data = (d.states_true || []).map(s => s[2]);
+    zChart.data.datasets[1].data = (d.states_estimated || []).map(s => s[2]);
+    zChart.update();
+    uChart.data.labels = d.time;
+    uChart.data.datasets[0].data = (d.control_inputs || []).map(u => u[0]);
+    uChart.update();
+}
+
+window.onload = async () => {
+    renderHeader("charts");
+    init();
+    try { await fillSelect(); await loadCharts(); } catch (e) { alert(e.message); }
+};
+</script>
+</body>
+</html>

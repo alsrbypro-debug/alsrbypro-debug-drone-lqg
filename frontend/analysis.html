@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحليل الأداء — Data Analysis</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="p-4 md:p-8 min-h-screen">
+<div class="max-w-7xl mx-auto">
+    <div id="app-header"></div>
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-4 space-y-3">
+            <div class="glass-panel p-4 rounded-2xl space-y-3">
+                <h2 class="font-bold border-b border-slate-700 pb-2">تقارير التحليل</h2>
+                <button onclick="runSimThenFull()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl">تشغيل Soft-Sim ثم تحليل كامل</button>
+                <button onclick="fullAnalysis()" class="w-full border border-sky-500/40 text-sky-300 py-2 rounded-xl text-sm">تحليل من التاريخ الحالي</button>
+                <button onclick="compareCtrl()" class="w-full border border-amber-500/40 text-amber-300 py-2 rounded-xl text-sm">مقارنة المتحكمات (LQG/PID/Cascade)</button>
+                <p id="msg" class="text-xs text-slate-400"></p>
+            </div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">أفضل متحكم</h3>
+                <p id="best" class="text-2xl font-black text-emerald-400">-</p>
+            </div>
+        </div>
+        <div class="lg:col-span-8 space-y-4">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2" id="metrics"></div>
+            <div class="glass-panel p-4 rounded-2xl h-56"><canvas id="powerChart"></canvas></div>
+            <div class="glass-panel p-4 rounded-2xl">
+                <h3 class="font-bold text-sm mb-2">تفاصيل التقرير</h3>
+                <pre id="report" class="text-[11px] text-slate-300 max-h-80 overflow-auto">-</pre>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="js/main.js"></script>
+<script>
+requireAuth("analysis");
+renderAppShell("analysis");
+let powerChart;
+
+function metricCard(title, val) {
+    return `<div class="glass-panel p-3 rounded-xl"><p class="text-[10px] text-slate-400">${title}</p><p class="font-bold text-sky-300 text-sm">${val}</p></div>`;
+}
+
+async function runSimThenFull() {
+    document.getElementById("msg").textContent = "تشغيل المحاكاة 4 ثوانٍ...";
+    await apiPost("/api/sim/start", { target_z: 3, sim_speed: 3 });
+    await new Promise(r => setTimeout(r, 4000));
+    await apiPost("/api/sim/stop", {});
+    await fullAnalysis();
+    document.getElementById("msg").textContent = "اكتمل التحليل";
+}
+
+async function fullAnalysis() {
+    const r = await apiGet("/api/analysis/full");
+    document.getElementById("report").textContent = JSON.stringify(r, null, 2);
+    const c = r.controller?.metrics || {};
+    const e = r.estimation?.metrics || {};
+    const t = r.tracking?.metrics || {};
+    const en = r.energy?.metrics || {};
+    document.getElementById("metrics").innerHTML = [
+        metricCard("Overshoot %", (c.overshoot??0).toFixed(2)),
+        metricCard("Settling s", (c.settling_time_s??0).toFixed(2)),
+        metricCard("Rise s", (c.rise_time_s??0).toFixed(2)),
+        metricCard("SSE", (c.steady_state_error??0).toFixed(3)),
+        metricCard("RMSE pos", (e.rmse_position??0).toFixed(4)),
+        metricCard("MAE z", (t.mae_z??0).toFixed(4)),
+        metricCard("Energy", (en.total_energy??0).toFixed(3)),
+        metricCard("Peak power", (en.peak_power??0).toFixed(3)),
+    ].join("");
+
+    const series = r.energy?.series || {};
+    if (!powerChart) {
+        powerChart = new Chart(document.getElementById("powerChart"), {
+            type:"line",
+            data:{labels:[], datasets:[{label:"Power proxy", data:[], borderColor:"#34d399", pointRadius:0, tension:.2}]},
+            options:{responsive:true, maintainAspectRatio:false, animation:false,
+                plugins:{legend:{labels:{color:"#cbd5e1"}}},
+                scales:{x:{ticks:{color:"#64748b", maxTicksLimit:6}}, y:{ticks:{color:"#64748b"}}}}
+        });
+    }
+    powerChart.data.labels = (series.time||[]).map(v => Number(v).toFixed(1));
+    powerChart.data.datasets[0].data = series.power || [];
+    powerChart.update();
+}
+
+async function compareCtrl() {
+    document.getElementById("msg").textContent = "مقارنة المتحكمات...";
+    const r = await apiPost("/api/controllers/compare", {
+        names: ["lqg", "pid", "cascade", "lqr"],
+        time_span: 5,
+        target_z: 3
+    });
+    document.getElementById("best").textContent = r.best_by_sse || "-";
+    document.getElementById("report").textContent = JSON.stringify(r, null, 2);
+    document.getElementById("msg").textContent = "اكتملت المقارنة";
+}
+</script>
+</body>
+</html>

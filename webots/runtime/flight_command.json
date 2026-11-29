@@ -1,0 +1,13 @@
+{
+  "type": "takeoff",
+  "action": "start",
+  "enabled": true,
+  "terrain": "flat",
+  "teleport": false,
+  "target_x": -22.0,
+  "target_y": -22.0,
+  "target_z": 3.0,
+  "camera": "front",
+  "seq": 36.0,
+  "t": 1788193340.0527728
+}
