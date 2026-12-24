@@ -436,11 +436,22 @@ async function refresh() {
         drone.style.top = p.top + "px";
 
         const motors = document.getElementById("motors");
-        motors.innerHTML = (s.motors || [0,0,0,0]).map((m,i) => `
-            <div class="flex items-center gap-2 text-[10px]">
-                <span class="w-8 text-slate-400">M${i+1}</span>
-                <div class="flex-1 bg-slate-800 h-2 rounded"><div class="bg-sky-400 h-2 rounded" style="width:${Math.min(100, Math.abs(m)*100)}%"></div></div>
-            </div>`).join("");
+        motors.replaceChildren();
+        (s.motors || [0,0,0,0]).forEach((m, i) => {
+            const row = document.createElement("div");
+            row.className = "flex items-center gap-2 text-[10px]";
+            const label = document.createElement("span");
+            label.className = "w-8 text-slate-400";
+            label.textContent = `M${i + 1}`;
+            const track = document.createElement("div");
+            track.className = "flex-1 bg-slate-800 h-2 rounded";
+            const fill = document.createElement("div");
+            fill.className = "bg-sky-400 h-2 rounded";
+            fill.style.width = `${Math.min(100, Math.abs(m) * 100)}%`;
+            track.appendChild(fill);
+            row.append(label, track);
+            motors.appendChild(row);
+        });
 
         document.getElementById("missionBox").textContent = JSON.stringify({
             active: s.mission?.active || {status:"idle"},
@@ -455,9 +466,27 @@ async function refresh() {
         if (s.webots?.telemetry?.camera) {
             document.getElementById("camLabel").textContent = "الكاميرا: " + s.webots.telemetry.camera;
         }
-        document.getElementById("logBox").innerHTML = (s.logs || []).slice().reverse().map(l =>
-            `<div><span class="text-slate-500">${new Date(l.t*1000).toLocaleTimeString("ar")}</span> <span class="${l.level==='error'?'text-rose-400':'text-slate-300'}">${l.message}</span></div>`
-        ).join("") || '<div class="text-slate-500">لا سجلات بعد</div>';
+        const logBox = document.getElementById("logBox");
+        logBox.replaceChildren();
+        const logs = (s.logs || []).slice().reverse();
+        if (!logs.length) {
+            const empty = document.createElement("div");
+            empty.className = "text-slate-500";
+            empty.textContent = "لا سجلات بعد";
+            logBox.appendChild(empty);
+        } else {
+            logs.forEach(entry => {
+                const row = document.createElement("div");
+                const time = document.createElement("span");
+                time.className = "text-slate-500";
+                time.textContent = new Date(entry.t * 1000).toLocaleTimeString("ar");
+                const message = document.createElement("span");
+                message.className = entry.level === "error" ? "text-rose-400" : "text-slate-300";
+                message.textContent = entry.message;
+                row.append(time, " ", message);
+                logBox.appendChild(row);
+            });
+        }
         document.getElementById("telInfo").textContent =
             `src=${src} soft=${s.soft_sim_running} frames=${s.telemetry_frames}`;
 
@@ -480,8 +509,14 @@ async function refresh() {
             startCam();
         }
     } catch (err) {
-        document.getElementById("logBox").innerHTML =
-            `<div class="text-rose-300">فشل GCS API: ${err.message}<br>شغّل start_server.bat أو start_gcs.bat (يلزم خادم v3)</div>`;
+        const logBox = document.getElementById("logBox");
+        logBox.replaceChildren();
+        const message = document.createElement("div");
+        message.className = "text-rose-300";
+        message.append(`فشل GCS API: ${err.message}`);
+        message.appendChild(document.createElement("br"));
+        message.append("شغّل start_server.bat أو start_gcs.bat (يلزم خادم v3)");
+        logBox.appendChild(message);
     }
 }
 
