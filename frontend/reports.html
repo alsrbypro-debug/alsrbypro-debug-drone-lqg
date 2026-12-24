@@ -40,36 +40,67 @@
 </div>
 <script src="js/main.js"></script>
 <script>
+function reportMessageRow(text, className) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 9;
+    cell.className = className;
+    cell.textContent = text;
+    row.appendChild(cell);
+    return row;
+}
+
+function reportTextCell(text, className = "") {
+    const cell = document.createElement("td");
+    if (className) cell.className = className;
+    cell.textContent = text ?? "-";
+    return cell;
+}
+
 async function loadReports() {
     const tbody = document.getElementById("reports-body");
-    tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">جاري التحميل...</td></tr>`;
+    tbody.replaceChildren(reportMessageRow("جاري التحميل...", "py-8 text-center text-slate-400"));
     try {
         const data = await apiGet("/api/reports?limit=100");
         const sl = document.getElementById("scope-label");
         if (sl) sl.textContent = data.scope === "all" ? "كل المستخدمين (مدير)" : "بياناتي فقط";
         if (!data.reports.length) {
-            tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-500">لا توجد تقارير. شغّل محاكاة أولاً.</td></tr>`;
+            tbody.replaceChildren(reportMessageRow("لا توجد تقارير. شغّل محاكاة أولاً.", "py-8 text-center text-slate-500"));
             return;
         }
-        tbody.innerHTML = "";
+        tbody.replaceChildren();
         data.reports.forEach(r => {
+            const row = document.createElement("tr");
+            row.className = "border-b border-slate-800/60";
+            row.appendChild(reportTextCell(`#${r.report_id ?? "-"}`, "py-3 font-mono text-sky-400"));
+            row.appendChild(reportTextCell(`#${r.experiment_id ?? "-"} — ${r.experiment_name || ""}`));
+            row.appendChild(reportTextCell(r.full_name || r.user_name || "-"));
+            row.appendChild(reportTextCell(r.report_type || "-"));
+            row.appendChild(reportTextCell(r.stability != null ? (Number(r.stability) * 100).toFixed(1) + "%" : "-"));
+            row.appendChild(reportTextCell(r.error_percentage != null ? Number(r.error_percentage).toFixed(2) + "%" : "-"));
+
             const status = r.description || "-";
-            tbody.innerHTML += `<tr class="border-b border-slate-800/60">
-                <td class="py-3 font-mono text-sky-400">#${r.report_id}</td>
-                <td>#${r.experiment_id} — ${r.experiment_name || ""}</td>
-                <td>${r.full_name || r.user_name}</td>
-                <td>${r.report_type || "-"}</td>
-                <td>${r.stability != null ? (Number(r.stability)*100).toFixed(1)+"%" : "-"}</td>
-                <td>${r.error_percentage != null ? Number(r.error_percentage).toFixed(2)+"%" : "-"}</td>
-                <td><span class="px-2 py-1 text-xs rounded-full border ${statusBadgeClass(status)}">${status}</span></td>
-                <td class="text-xs text-slate-400">${r.generated_date || "-"}</td>
-                <td class="space-x-2 space-x-reverse">
-                    <a class="text-sky-400 text-xs" href="charts.html?id=${r.experiment_id}">رسوم</a>
-                </td>
-            </tr>`;
+            const statusCell = document.createElement("td");
+            const statusBadge = document.createElement("span");
+            statusBadge.className = `px-2 py-1 text-xs rounded-full border ${statusBadgeClass(status)}`;
+            statusBadge.textContent = status;
+            statusCell.appendChild(statusBadge);
+            row.appendChild(statusCell);
+
+            row.appendChild(reportTextCell(r.generated_date || "-", "text-xs text-slate-400"));
+
+            const actionsCell = document.createElement("td");
+            actionsCell.className = "space-x-2 space-x-reverse";
+            const link = document.createElement("a");
+            link.className = "text-sky-400 text-xs";
+            link.href = `charts.html?id=${encodeURIComponent(r.experiment_id)}`;
+            link.textContent = "رسوم";
+            actionsCell.appendChild(link);
+            row.appendChild(actionsCell);
+            tbody.appendChild(row);
         });
     } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-rose-400">${e.message}</td></tr>`;
+        tbody.replaceChildren(reportMessageRow(e.message, "py-8 text-center text-rose-400"));
     }
 }
 window.onload = () => { renderHeader("reports"); loadReports(); };
