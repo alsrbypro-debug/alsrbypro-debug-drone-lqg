@@ -128,13 +128,27 @@ async function loadSelectors() {
     const sel = getSelection();
     const vSel = document.getElementById("version_select");
     const sSel = document.getElementById("setting_select");
-    vSel.innerHTML = `<option value="">افتراضي</option>`;
+    vSel.replaceChildren();
+    const defaultVersion = document.createElement("option");
+    defaultVersion.value = "";
+    defaultVersion.textContent = "افتراضي";
+    vSel.appendChild(defaultVersion);
     models.models.forEach(m => m.versions.forEach(v => {
-        vSel.innerHTML += `<option value="${v.aircraft_version_id}">${m.model_name} / ${v.version_name}</option>`;
+        const option = document.createElement("option");
+        option.value = v.aircraft_version_id;
+        option.textContent = `${m.model_name} / ${v.version_name}`;
+        vSel.appendChild(option);
     }));
-    sSel.innerHTML = `<option value="">افتراضي</option>`;
+    sSel.replaceChildren();
+    const defaultSetting = document.createElement("option");
+    defaultSetting.value = "";
+    defaultSetting.textContent = "افتراضي";
+    sSel.appendChild(defaultSetting);
     settings.settings.forEach(s => {
-        sSel.innerHTML += `<option value="${s.controller_setting_id}">#${s.controller_setting_id} ${s.setting_name}</option>`;
+        const option = document.createElement("option");
+        option.value = s.controller_setting_id;
+        option.textContent = `#${s.controller_setting_id} ${s.setting_name}`;
+        sSel.appendChild(option);
     });
     if (sel.aircraft_version_id) vSel.value = sel.aircraft_version_id;
     if (sel.controller_setting_id) sSel.value = sel.controller_setting_id;
@@ -264,9 +278,18 @@ async function stopWebots() {
     if (telemetryTimer) clearInterval(telemetryTimer);
     document.getElementById("out-id").innerText = data.experiment_id ? "#" + data.experiment_id : "-";
     document.getElementById("out-status").innerText = "متوقف";
-    document.getElementById("sim-msg").innerHTML = data.experiment_id
-        ? `تم الحفظ. <a class="text-sky-400" href="charts.html?id=${data.experiment_id}">عرض الرسوم</a>`
-        : "توقفت الجلسة";
+    const simMessage = document.getElementById("sim-msg");
+    simMessage.replaceChildren();
+    if (data.experiment_id) {
+        simMessage.append("تم الحفظ. ");
+        const link = document.createElement("a");
+        link.className = "text-sky-400";
+        link.href = `charts.html?id=${encodeURIComponent(data.experiment_id)}`;
+        link.textContent = "عرض الرسوم";
+        simMessage.appendChild(link);
+    } else {
+        simMessage.textContent = "توقفت الجلسة";
+    }
     document.getElementById("stream-badge").innerText = "offline";
 }
 
@@ -305,7 +328,13 @@ async function runNumeric() {
     document.getElementById("out-id").innerText = "#" + data.experiment_id;
     document.getElementById("out-alt").innerText = data.states_true.at(-1)[2].toFixed(2) + " m";
     document.getElementById("out-status").innerText = "محفوظ";
-    document.getElementById("sim-msg").innerHTML = `<a class="text-sky-400" href="charts.html?id=${data.experiment_id}">عرض الرسوم</a>`;
+    const simMessage = document.getElementById("sim-msg");
+    simMessage.replaceChildren();
+    const link = document.createElement("a");
+    link.className = "text-sky-400";
+    link.href = `charts.html?id=${encodeURIComponent(data.experiment_id)}`;
+    link.textContent = "عرض الرسوم";
+    simMessage.appendChild(link);
 }
 
 async function startSim() {
