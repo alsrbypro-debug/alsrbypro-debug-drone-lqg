@@ -47,9 +47,12 @@ function init() {
 async function fillSelect() {
     const data = await apiGet("/api/simulations?limit=100");
     const sel = document.getElementById("exp_select");
-    sel.innerHTML = "";
+    sel.replaceChildren();
     data.runs.forEach(r => {
-        sel.innerHTML += `<option value="${r.id}">#${r.id} — ${r.experiment_name || "تجربة"}</option>`;
+        const option = document.createElement("option");
+        option.value = r.id;
+        option.textContent = `#${r.id} — ${r.experiment_name || "تجربة"}`;
+        sel.appendChild(option);
     });
     const params = new URLSearchParams(location.search);
     const id = params.get("id") || getSelection().last_experiment_id;
@@ -61,11 +64,25 @@ async function loadCharts() {
     if (!id) return alert("لا توجد تجارب");
     const d = await apiGet(`/api/simulations/${id}`);
     saveSelection({ last_experiment_id: parseInt(id) });
-    document.getElementById("meta").innerHTML = `
-        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">التجربة</p><p class="font-bold">${d.experiment_name}</p></div>
-        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">الطائرة</p><p class="font-bold">${d.aircraft?.version_name || "-"}</p></div>
-        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">الاستقرار</p><p class="font-bold text-emerald-400">${((d.metrics?.stability||0)*100).toFixed(1)}%</p></div>
-        <div class="glass-panel p-3 rounded-xl"><p class="text-[11px] text-slate-400">خطأ %</p><p class="font-bold text-amber-400">${Number(d.metrics?.error_percentage||0).toFixed(2)}%</p></div>`;
+    const meta = document.getElementById("meta");
+    meta.replaceChildren();
+    [
+        ["التجربة", d.experiment_name, "font-bold"],
+        ["الطائرة", d.aircraft?.version_name || "-", "font-bold"],
+        ["الاستقرار", `${((d.metrics?.stability || 0) * 100).toFixed(1)}%`, "font-bold text-emerald-400"],
+        ["خطأ %", `${Number(d.metrics?.error_percentage || 0).toFixed(2)}%`, "font-bold text-amber-400"]
+    ].forEach(([label, value, valueClass]) => {
+        const card = document.createElement("div");
+        card.className = "glass-panel p-3 rounded-xl";
+        const labelElement = document.createElement("p");
+        labelElement.className = "text-[11px] text-slate-400";
+        labelElement.textContent = label;
+        const valueElement = document.createElement("p");
+        valueElement.className = valueClass;
+        valueElement.textContent = value;
+        card.append(labelElement, valueElement);
+        meta.appendChild(card);
+    });
     zChart.data.labels = d.time;
     zChart.data.datasets[0].data = (d.states_true || []).map(s => s[2]);
     zChart.data.datasets[1].data = (d.states_estimated || []).map(s => s[2]);
