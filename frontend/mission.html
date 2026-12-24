@@ -122,7 +122,13 @@ async function refresh() {
     document.getElementById("box").textContent = JSON.stringify({missions: st, navigation: nav}, null, 2);
     const sel = document.getElementById("missionSel");
     const missions = st.missions || [];
-    sel.innerHTML = missions.map(m => `<option value="${m.id}">${m.name} (${m.status})</option>`).join("");
+    sel.replaceChildren();
+    missions.forEach(m => {
+        const option = document.createElement("option");
+        option.value = m.id;
+        option.textContent = `${m.name} (${m.status})`;
+        sel.appendChild(option);
+    });
     if (currentMission) sel.value = currentMission;
     sel.onchange = () => { currentMission = sel.value; };
     if (!currentMission && missions[0]) currentMission = missions[0].id;
