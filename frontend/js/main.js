@@ -218,8 +218,8 @@ function renderHeader(activePage) {
         <nav class="flex items-center gap-1 bg-slate-900/60 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">${nav}</nav>
         <div class="flex items-center gap-3">
             <div class="text-left hidden sm:block">
-                <p class="text-xs text-slate-200 font-medium">${session?.FullName || session?.UserName || ""}</p>
-                <p class="text-[10px] text-slate-500">${session?.RoleName || ""}</p>
+                <p class="text-xs text-slate-200 font-medium" data-header-user></p>
+                <p class="text-[10px] text-slate-500" data-header-role></p>
             </div>
             <span id="server-status-dot" class="h-2.5 w-2.5 rounded-full bg-amber-500 animate-ping"></span>
             <span id="server-status-text" class="text-[11px] text-slate-400">فحص...</span>
@@ -227,7 +227,13 @@ function renderHeader(activePage) {
         </div>
     </header>`;
     const el = document.getElementById("app-header");
-    if (el) el.innerHTML = headerHTML;
+    if (el) {
+        el.innerHTML = headerHTML;
+        const userName = el.querySelector("[data-header-user]");
+        const roleName = el.querySelector("[data-header-role]");
+        if (userName) userName.textContent = session?.FullName || session?.UserName || "";
+        if (roleName) roleName.textContent = session?.RoleName || "";
+    }
     checkServerConnection();
 }
 
