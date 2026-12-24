@@ -19,6 +19,23 @@ DB_PATH = Path(__file__).resolve().parent.parent / "database" / "lqg_lab.db"
 SCHEMA_VERSION = 3
 
 
+def _normalize_user_text(
+    value: Optional[str],
+    label: str,
+    *,
+    required: bool = False,
+    max_length: int = 120,
+) -> str:
+    cleaned = (value or "").strip()
+    if required and not cleaned:
+        raise ValueError(f"يجب إدخال {label}")
+    if len(cleaned) > max_length:
+        raise ValueError(f"{label} طويل جدًا (الحد الأقصى {max_length} حرفًا)")
+    if any(ord(ch) < 32 or ord(ch) == 127 or ch in "<>" for ch in cleaned):
+        raise ValueError(f"{label} يحتوي على رموز غير مسموحة")
+    return cleaned
+
+
 def _connect() -> sqlite3.Connection:
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(DB_PATH))
@@ -647,7 +664,9 @@ def save_simulation_run(
         time_vector = [round(i * dt, 6) for i in range(len(states_true))]
 
     metrics = _compute_metrics(time_vector, states_true, states_estimated, target_z)
-    name = experiment_name or f"Hover Z={target_z:.2f}m T={simulation_time:.1f}s"
+    name = _normalize_user_text(experiment_name, "اسم التجربة", max_length=200)
+    if not name:
+        name = f"Hover Z={target_z:.2f}m T={simulation_time:.1f}s"
 
     with _connect() as conn:
         user = conn.execute(
@@ -1759,6 +1778,10 @@ def update_user_profile(
     email: Optional[str] = None,
     password: Optional[str] = None,
 ) -> bool:
+    if full_name is not None:
+        full_name = _normalize_user_text(full_name, "الاسم الكامل", required=True, max_length=120)
+    if email is not None:
+        email = _normalize_user_text(email, "البريد الإلكتروني", max_length=254)
     init_db()
     with _connect() as conn:
         row = conn.execute("SELECT UserID FROM Users WHERE UserID = ?", (user_id,)).fetchone()
@@ -1860,8 +1883,14 @@ def create_user_account(
     created_by_user_id: Optional[int] = None,
 ) -> Dict[str, Any]:
     """إنشاء مستخدم جديد مع ملف المستفيد والصلاحيات."""
-    username = (username or "").strip()
-    full_name = (full_name or "").strip()
+    username = _normalize_user_text(username, "اسم المستخدم", max_length=64)
+    full_name = _normalize_user_text(full_name, "الاسم الكامل", max_length=120)
+    email = _normalize_user_text(email, "البريد الإلكتروني", max_length=254)
+    institution = _normalize_user_text(institution, "المؤسسة", max_length=160)
+    affiliation = _normalize_user_text(affiliation, "الانتماء", max_length=160)
+    department = _normalize_user_text(department, "القسم", max_length=160)
+    study_level = _normalize_user_text(study_level, "المستوى الدراسي", max_length=80)
+    license_no = _normalize_user_text(license_no, "رقم الترخيص", max_length=80)
     role_name = (role_name or "").strip()
     if not username or not password or not full_name:
         raise ValueError("يجب إدخال الاسم الكامل واسم المستخدم وكلمة المرور")
