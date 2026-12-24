@@ -40,36 +40,76 @@
 </div>
 <script src="js/main.js"></script>
 <script>
+function renderReportMessage(tbody, message, className) {
+    tbody.replaceChildren();
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 9;
+    cell.className = `py-8 text-center ${className}`;
+    cell.textContent = message;
+    row.appendChild(cell);
+    tbody.appendChild(row);
+}
+
 async function loadReports() {
     const tbody = document.getElementById("reports-body");
-    tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-400">جاري التحميل...</td></tr>`;
+    renderReportMessage(tbody, "جاري التحميل...", "text-slate-400");
     try {
         const data = await apiGet("/api/reports?limit=100");
         const sl = document.getElementById("scope-label");
         if (sl) sl.textContent = data.scope === "all" ? "كل المستخدمين (مدير)" : "بياناتي فقط";
         if (!data.reports.length) {
-            tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-slate-500">لا توجد تقارير. شغّل محاكاة أولاً.</td></tr>`;
+            renderReportMessage(tbody, "لا توجد تقارير. شغّل محاكاة أولاً.", "text-slate-500");
             return;
         }
-        tbody.innerHTML = "";
+        tbody.replaceChildren();
         data.reports.forEach(r => {
             const status = r.description || "-";
-            tbody.innerHTML += `<tr class="border-b border-slate-800/60">
-                <td class="py-3 font-mono text-sky-400">#${r.report_id}</td>
-                <td>#${r.experiment_id} — ${r.experiment_name || ""}</td>
-                <td>${r.full_name || r.user_name}</td>
-                <td>${r.report_type || "-"}</td>
-                <td>${r.stability != null ? (Number(r.stability)*100).toFixed(1)+"%" : "-"}</td>
-                <td>${r.error_percentage != null ? Number(r.error_percentage).toFixed(2)+"%" : "-"}</td>
-                <td><span class="px-2 py-1 text-xs rounded-full border ${statusBadgeClass(status)}">${status}</span></td>
-                <td class="text-xs text-slate-400">${r.generated_date || "-"}</td>
-                <td class="space-x-2 space-x-reverse">
-                    <a class="text-sky-400 text-xs" href="charts.html?id=${r.experiment_id}">رسوم</a>
-                </td>
-            </tr>`;
+            const row = document.createElement("tr");
+            row.className = "border-b border-slate-800/60";
+
+            const idCell = document.createElement("td");
+            idCell.className = "py-3 font-mono text-sky-400";
+            idCell.textContent = `#${r.report_id}`;
+
+            const experimentCell = document.createElement("td");
+            experimentCell.textContent = `#${r.experiment_id} — ${r.experiment_name || ""}`;
+
+            const userCell = document.createElement("td");
+            userCell.textContent = r.full_name || r.user_name;
+
+            const typeCell = document.createElement("td");
+            typeCell.textContent = r.report_type || "-";
+
+            const stabilityCell = document.createElement("td");
+            stabilityCell.textContent = r.stability != null ? (Number(r.stability) * 100).toFixed(1) + "%" : "-";
+
+            const errorCell = document.createElement("td");
+            errorCell.textContent = r.error_percentage != null ? Number(r.error_percentage).toFixed(2) + "%" : "-";
+
+            const statusCell = document.createElement("td");
+            const badge = document.createElement("span");
+            badge.className = `px-2 py-1 text-xs rounded-full border ${statusBadgeClass(status)}`;
+            badge.textContent = status;
+            statusCell.appendChild(badge);
+
+            const dateCell = document.createElement("td");
+            dateCell.className = "text-xs text-slate-400";
+            dateCell.textContent = r.generated_date || "-";
+
+            const actionCell = document.createElement("td");
+            actionCell.className = "space-x-2 space-x-reverse";
+            const link = document.createElement("a");
+            link.className = "text-sky-400 text-xs";
+            link.href = `charts.html?id=${encodeURIComponent(r.experiment_id)}`;
+            link.textContent = "رسوم";
+            actionCell.appendChild(link);
+
+            row.append(idCell, experimentCell, userCell, typeCell, stabilityCell, errorCell, statusCell, dateCell, actionCell);
+            tbody.appendChild(row);
         });
     } catch (e) {
-        tbody.innerHTML = `<tr><td colspan="9" class="py-8 text-center text-rose-400">${e.message}</td></tr>`;
+        renderReportMessage(tbody, e.message, "text-rose-400");
     }
 }
 window.onload = () => { renderHeader("reports"); loadReports(); };
