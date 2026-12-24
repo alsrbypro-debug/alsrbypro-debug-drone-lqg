@@ -120,15 +120,21 @@ async function refresh() {
     const st = await apiGet("/api/missions");
     const nav = await apiGet("/api/navigation");
     document.getElementById("box").textContent = JSON.stringify({missions: st, navigation: nav}, null, 2);
-    const sel = document.getElementById("missionSel");
     const missions = st.missions || [];
-    sel.innerHTML = missions.map(m => `<option value="${m.id}">${m.name} (${m.status})</option>`).join("");
+    const sel = document.getElementById("missionSel");
+    sel.replaceChildren();
+    missions.forEach(m => {
+        const option = document.createElement("option");
+        option.value = String(m.id ?? "");
+        option.textContent = `${m.name || "-"} (${m.status || "-"})`;
+        sel.appendChild(option);
+    });
     if (currentMission) sel.value = currentMission;
     sel.onchange = () => { currentMission = sel.value; };
     if (!currentMission && missions[0]) currentMission = missions[0].id;
 
     const map = document.getElementById("map");
-    map.innerHTML = "";
+    map.replaceChildren();
     (nav.trajectory?.points || []).forEach(p => {
         const d = document.createElement("div");
         d.className = "absolute w-2.5 h-2.5 rounded-full bg-sky-400";
