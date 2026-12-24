@@ -71,32 +71,62 @@ async function load() {
     document.getElementById("users-title").textContent = data.scope === "all"
         ? "كل مستخدمي النظام (مدير)"
         : "حسابي فقط";
-    document.getElementById("users-list").innerHTML = (data.users || []).map(u =>
-        `<div class="border border-slate-800 rounded-xl px-3 py-2 flex justify-between">
-            <span>${u.FullName || u.UserName} <span class="text-slate-500">(@${u.UserName})</span></span>
-            <span class="text-xs text-slate-500">${u.RoleName}</span>
-        </div>`
-    ).join("");
+    const usersList = document.getElementById("users-list");
+    usersList.replaceChildren();
+    (data.users || []).forEach(u => {
+        const row = document.createElement("div");
+        row.className = "border border-slate-800 rounded-xl px-3 py-2 flex justify-between";
+        const identity = document.createElement("span");
+        identity.append(document.createTextNode(u.FullName || u.UserName));
+        const username = document.createElement("span");
+        username.className = "text-slate-500";
+        username.textContent = ` (@${u.UserName})`;
+        identity.appendChild(username);
+        const role = document.createElement("span");
+        role.className = "text-xs text-slate-500";
+        role.textContent = u.RoleName;
+        row.append(identity, role);
+        usersList.appendChild(row);
+    });
 
     if (hasPermission("users.manage")) {
         document.getElementById("admin-create").classList.remove("hidden");
         const roles = await apiGet("/api/admin/roles");
         const sel = document.getElementById("a_role");
-        sel.innerHTML = (roles.roles || []).map(r =>
-            `<option value="${r.RoleName}">${r.RoleName} — ${r.Description || ""}</option>`
-        ).join("");
+        sel.replaceChildren();
+        (roles.roles || []).forEach(r => {
+            const option = document.createElement("option");
+            option.value = r.RoleName;
+            option.textContent = `${r.RoleName} — ${r.Description || ""}`;
+            sel.appendChild(option);
+        });
     }
 
     if (hasPermission("audit.read")) {
         document.getElementById("audit-panel").classList.remove("hidden");
         try {
             const audit = await apiGet("/api/audit?limit=40");
-            document.getElementById("audit-list").innerHTML = (audit.logs || []).map(l =>
-                `<div class="border border-slate-800 rounded-lg px-2 py-1 flex justify-between gap-2">
-                    <span>${l.Action} — ${l.EntityName || ""} #${l.EntityID || ""}</span>
-                    <span class="text-slate-500">${l.UserName || "-"} · ${l.ActionDate || ""}</span>
-                </div>`
-            ).join("") || "<p class='text-slate-500'>لا سجلات</p>";
+            const auditList = document.getElementById("audit-list");
+            auditList.replaceChildren();
+            const logs = audit.logs || [];
+            if (!logs.length) {
+                const empty = document.createElement("p");
+                empty.className = "text-slate-500";
+                empty.textContent = "لا سجلات";
+                auditList.appendChild(empty);
+            } else {
+                logs.forEach(entry => {
+                    const row = document.createElement("div");
+                    row.className = "border border-slate-800 rounded-lg px-2 py-1 flex justify-between gap-2";
+                    const details = document.createElement("span");
+                    details.textContent = `${entry.Action} — ${entry.EntityName || ""} #${entry.EntityID || ""}`;
+                    const meta = document.createElement("span");
+                    meta.className = "text-slate-500";
+                    meta.textContent = `${entry.UserName || "-"} · ${entry.ActionDate || ""}`;
+                    row.append(details, meta);
+                    auditList.appendChild(row);
+                });
+            }
         } catch (e) {
             document.getElementById("audit-list").textContent = e.message;
         }
