@@ -455,9 +455,26 @@ async function refresh() {
         if (s.webots?.telemetry?.camera) {
             document.getElementById("camLabel").textContent = "الكاميرا: " + s.webots.telemetry.camera;
         }
-        document.getElementById("logBox").innerHTML = (s.logs || []).slice().reverse().map(l =>
-            `<div><span class="text-slate-500">${new Date(l.t*1000).toLocaleTimeString("ar")}</span> <span class="${l.level==='error'?'text-rose-400':'text-slate-300'}">${l.message}</span></div>`
-        ).join("") || '<div class="text-slate-500">لا سجلات بعد</div>';
+        const logBox = document.getElementById("logBox");
+        logBox.replaceChildren();
+        const logs = (s.logs || []).slice().reverse();
+        if (!logs.length) {
+            const empty = document.createElement("div");
+            empty.className = "text-slate-500";
+            empty.textContent = "لا سجلات بعد";
+            logBox.appendChild(empty);
+        }
+        logs.forEach(l => {
+            const row = document.createElement("div");
+            const timestamp = document.createElement("span");
+            timestamp.className = "text-slate-500";
+            timestamp.textContent = new Date(l.t * 1000).toLocaleTimeString("ar");
+            const message = document.createElement("span");
+            message.className = l.level === "error" ? "text-rose-400" : "text-slate-300";
+            message.textContent = l.message || "";
+            row.append(timestamp, document.createTextNode(" "), message);
+            logBox.appendChild(row);
+        });
         document.getElementById("telInfo").textContent =
             `src=${src} soft=${s.soft_sim_running} frames=${s.telemetry_frames}`;
 
@@ -480,8 +497,16 @@ async function refresh() {
             startCam();
         }
     } catch (err) {
-        document.getElementById("logBox").innerHTML =
-            `<div class="text-rose-300">فشل GCS API: ${err.message}<br>شغّل start_server.bat أو start_gcs.bat (يلزم خادم v3)</div>`;
+        const logBox = document.getElementById("logBox");
+        logBox.replaceChildren();
+        const row = document.createElement("div");
+        row.className = "text-rose-300";
+        row.append(
+            document.createTextNode(`فشل GCS API: ${err.message}`),
+            document.createElement("br"),
+            document.createTextNode("شغّل start_server.bat أو start_gcs.bat (يلزم خادم v3)")
+        );
+        logBox.appendChild(row);
     }
 }
 

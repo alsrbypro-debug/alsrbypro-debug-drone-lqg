@@ -60,6 +60,29 @@ app.add_middleware(
 )
 
 
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; "
+    "img-src 'self' data: blob:; "
+    "font-src 'self' data:; "
+    "connect-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'self'; "
+    "frame-ancestors 'none'; "
+    "form-action 'self'"
+)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
 @app.on_event("startup")
 def on_startup():
     init_db()
@@ -803,9 +826,12 @@ def api_audit(limit: int = 100, _user=Depends(require_permission("audit.read")))
 def api_update_profile(req: ProfileUpdate, scope=Depends(_viewer_scope)):
     if not scope.get("as_admin") and scope.get("user") and scope["user"]["UserID"] != req.user_id:
         raise HTTPException(status_code=403, detail="يمكنك تعديل ملفك الشخصي فقط")
-    ok = update_user_profile(
-        req.user_id, full_name=req.full_name, email=req.email, password=req.password
-    )
+    try:
+        ok = update_user_profile(
+            req.user_id, full_name=req.full_name, email=req.email, password=req.password
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     if not ok:
         raise HTTPException(status_code=404, detail="المستخدم غير موجود")
     write_audit_log(
