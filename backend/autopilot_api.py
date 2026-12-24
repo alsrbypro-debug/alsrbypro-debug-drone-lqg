@@ -11,10 +11,11 @@ from typing import Any, Dict, List, Optional
 import json
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from autopilot_services import get_services
+from authz import require_permission
 from autopilot.mission import Waypoint, MissionCommand, MissionItem
 from autopilot.dynamics import DynamicsMode
 from autopilot.navigation import Obstacle, Pose3D
@@ -260,7 +261,10 @@ def api_missions():
 
 
 @router.post("/api/missions/create")
-def api_mission_create(req: MissionCreateRequest):
+def api_mission_create(
+    req: MissionCreateRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     m = svc.missions.create(req.name)
     m.items.append(MissionItem(command=MissionCommand.TAKEOFF, params={"z": req.takeoff_z}))
@@ -268,7 +272,10 @@ def api_mission_create(req: MissionCreateRequest):
 
 
 @router.post("/api/missions/waypoint")
-def api_mission_wp(req: WaypointRequest):
+def api_mission_wp(
+    req: WaypointRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     if req.mission_id not in svc.missions.missions:
         raise HTTPException(404, "mission not found")
@@ -280,7 +287,10 @@ def api_mission_wp(req: WaypointRequest):
 
 
 @router.post("/api/missions/start")
-def api_mission_start(req: MissionIdRequest):
+def api_mission_start(
+    req: MissionIdRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     if req.mission_id not in svc.missions.missions:
         raise HTTPException(404, "mission not found")
@@ -302,31 +312,37 @@ def api_mission_start(req: MissionIdRequest):
 
 
 @router.post("/api/missions/pause")
-def api_mission_pause():
+def api_mission_pause(_user=Depends(require_permission("simulation.run"))):
     get_services().missions.pause()
     return get_services().missions.status()
 
 
 @router.post("/api/missions/resume")
-def api_mission_resume():
+def api_mission_resume(_user=Depends(require_permission("simulation.run"))):
     get_services().missions.resume()
     return get_services().missions.status()
 
 
 @router.post("/api/missions/abort")
-def api_mission_abort():
+def api_mission_abort(_user=Depends(require_permission("simulation.run"))):
     get_services().missions.abort()
     return get_services().missions.status()
 
 
 @router.post("/api/missions/save")
-def api_mission_save(req: MissionIdRequest):
+def api_mission_save(
+    req: MissionIdRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     path = get_services().missions.save(req.mission_id)
     return {"path": str(path)}
 
 
 @router.post("/api/missions/load")
-def api_mission_load(path: str):
+def api_mission_load(
+    path: str,
+    _user=Depends(require_permission("simulation.run")),
+):
     p = Path(path)
     if not p.exists():
         raise HTTPException(404, "file not found")

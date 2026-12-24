@@ -61,9 +61,12 @@ const ROLE_LABELS = {
 async function loadRoles() {
     const data = await apiGet("/api/auth/roles");
     const sel = document.getElementById("role_name");
-    sel.innerHTML = "";
+    sel.replaceChildren();
     (data.roles || []).forEach(r => {
-        sel.innerHTML += `<option value="${r.RoleName}">${ROLE_LABELS[r.RoleName] || r.RoleName} — ${r.Description || ""}</option>`;
+        const option = document.createElement("option");
+        option.value = r.RoleName;
+        option.textContent = `${ROLE_LABELS[r.RoleName] || r.RoleName} — ${r.Description || ""}`;
+        sel.appendChild(option);
     });
     sel.onchange = renderExtra;
     renderExtra();

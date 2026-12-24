@@ -194,14 +194,6 @@ function renderHeader(activePage) {
     if (!requireAuth(activePage)) return;
 
     const session = getSession();
-    const nav = NAV_ITEMS.map(item => `
-        <a href="${item.href}" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
-            activePage === item.id
-                ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
-                : "text-slate-400 hover:text-slate-200"
-        }">${item.label}</a>
-    `).join("");
-
     const headerHTML = `
     <header class="glass-panel sticky top-4 z-50 rounded-2xl mb-8 px-4 py-3 flex flex-wrap justify-between items-center gap-3">
         <div class="flex items-center gap-3">
@@ -215,11 +207,11 @@ function renderHeader(activePage) {
                 <p class="text-[11px] text-slate-400">نظام الطيار الآلي لطائرة التصوير</p>
             </div>
         </div>
-        <nav class="flex items-center gap-1 bg-slate-900/60 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full">${nav}</nav>
+        <nav class="flex items-center gap-1 bg-slate-900/60 p-1 rounded-xl border border-slate-800 overflow-x-auto max-w-full"></nav>
         <div class="flex items-center gap-3">
             <div class="text-left hidden sm:block">
-                <p class="text-xs text-slate-200 font-medium">${session?.FullName || session?.UserName || ""}</p>
-                <p class="text-[10px] text-slate-500">${session?.RoleName || ""}</p>
+                <p id="header-user-name" class="text-xs text-slate-200 font-medium"></p>
+                <p id="header-user-role" class="text-[10px] text-slate-500"></p>
             </div>
             <span id="server-status-dot" class="h-2.5 w-2.5 rounded-full bg-amber-500 animate-ping"></span>
             <span id="server-status-text" class="text-[11px] text-slate-400">فحص...</span>
@@ -227,7 +219,23 @@ function renderHeader(activePage) {
         </div>
     </header>`;
     const el = document.getElementById("app-header");
-    if (el) el.innerHTML = headerHTML;
+    if (el) {
+        el.innerHTML = headerHTML;
+        const nav = el.querySelector("nav");
+        NAV_ITEMS.forEach(item => {
+            const link = document.createElement("a");
+            link.href = item.href;
+            link.className = `px-2.5 py-1.5 rounded-lg text-xs font-medium transition whitespace-nowrap ${
+                activePage === item.id
+                    ? "bg-sky-500/20 text-sky-300 border border-sky-500/30"
+                    : "text-slate-400 hover:text-slate-200"
+            }`;
+            link.textContent = item.label;
+            nav.appendChild(link);
+        });
+        el.querySelector("#header-user-name").textContent = session?.FullName || session?.UserName || "";
+        el.querySelector("#header-user-role").textContent = session?.RoleName || "";
+    }
     checkServerConnection();
 }
 

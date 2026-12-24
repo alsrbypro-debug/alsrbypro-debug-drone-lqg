@@ -40,12 +40,18 @@ async function loadList() {
     const scopeEl = document.getElementById("scope-label");
     if (scopeEl) scopeEl.textContent = data.scope === "all" ? "من كل المستخدمين (مدير)" : "من بياناتك فقط";
     const box = document.getElementById("exp-checks");
-    box.innerHTML = "";
+    box.replaceChildren();
     data.runs.forEach(r => {
-        box.innerHTML += `<label class="flex items-center gap-2 border border-slate-800 rounded-xl px-3 py-2">
-            <input type="checkbox" value="${r.id}" class="accent-sky-400">
-            <span>#${r.id} — ${r.experiment_name || "-"} (m=${Number(r.mass).toFixed(2)}) · ${r.user_name || ""}</span>
-        </label>`;
+        const label = document.createElement("label");
+        label.className = "flex items-center gap-2 border border-slate-800 rounded-xl px-3 py-2";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.value = r.id;
+        checkbox.className = "accent-sky-400";
+        const text = document.createElement("span");
+        text.textContent = `#${r.id} — ${r.experiment_name || "-"} (m=${Number(r.mass).toFixed(2)}) · ${r.user_name || ""}`;
+        label.append(checkbox, text);
+        box.appendChild(label);
     });
 }
 
@@ -96,17 +102,26 @@ async function compareNow() {
     }));
     cmpMetrics.update();
     const tbody = document.getElementById("cmp-table");
-    tbody.innerHTML = "";
+    tbody.replaceChildren();
     exps.forEach(e => {
-        tbody.innerHTML += `<tr class="border-b border-slate-800/70">
-            <td class="py-2 text-sky-400">#${e.id}</td>
-            <td>${e.experiment_name}</td>
-            <td>${e.aircraft?.mass ?? "-"}</td>
-            <td>${((e.metrics?.stability||0)*100).toFixed(1)}%</td>
-            <td>${Number(e.metrics?.response_time||0).toFixed(2)}s</td>
-            <td>${Number(e.metrics?.error_percentage||0).toFixed(2)}%</td>
-            <td>${Number(e.metrics?.noise_effect||0).toFixed(4)}</td>
-        </tr>`;
+        const row = document.createElement("tr");
+        row.className = "border-b border-slate-800/70";
+        const values = [
+            [`#${e.id}`, "py-2 text-sky-400"],
+            [e.experiment_name, ""],
+            [e.aircraft?.mass ?? "-", ""],
+            [`${((e.metrics?.stability || 0) * 100).toFixed(1)}%`, ""],
+            [`${Number(e.metrics?.response_time || 0).toFixed(2)}s`, ""],
+            [`${Number(e.metrics?.error_percentage || 0).toFixed(2)}%`, ""],
+            [Number(e.metrics?.noise_effect || 0).toFixed(4), ""]
+        ];
+        values.forEach(([value, className]) => {
+            const cell = document.createElement("td");
+            if (className) cell.className = className;
+            cell.textContent = value;
+            row.appendChild(cell);
+        });
+        tbody.appendChild(row);
     });
 }
 

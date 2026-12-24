@@ -41,10 +41,6 @@ requireAuth("analysis");
 renderAppShell("analysis");
 let powerChart;
 
-function metricCard(title, val) {
-    return `<div class="glass-panel p-3 rounded-xl"><p class="text-[10px] text-slate-400">${title}</p><p class="font-bold text-sky-300 text-sm">${val}</p></div>`;
-}
-
 async function runSimThenFull() {
     document.getElementById("msg").textContent = "تشغيل المحاكاة 4 ثوانٍ...";
     await apiPost("/api/sim/start", { target_z: 3, sim_speed: 3 });
@@ -61,16 +57,29 @@ async function fullAnalysis() {
     const e = r.estimation?.metrics || {};
     const t = r.tracking?.metrics || {};
     const en = r.energy?.metrics || {};
-    document.getElementById("metrics").innerHTML = [
-        metricCard("Overshoot %", (c.overshoot??0).toFixed(2)),
-        metricCard("Settling s", (c.settling_time_s??0).toFixed(2)),
-        metricCard("Rise s", (c.rise_time_s??0).toFixed(2)),
-        metricCard("SSE", (c.steady_state_error??0).toFixed(3)),
-        metricCard("RMSE pos", (e.rmse_position??0).toFixed(4)),
-        metricCard("MAE z", (t.mae_z??0).toFixed(4)),
-        metricCard("Energy", (en.total_energy??0).toFixed(3)),
-        metricCard("Peak power", (en.peak_power??0).toFixed(3)),
-    ].join("");
+    const metrics = document.getElementById("metrics");
+    metrics.replaceChildren();
+    [
+        ["Overshoot %", (c.overshoot??0).toFixed(2)],
+        ["Settling s", (c.settling_time_s??0).toFixed(2)],
+        ["Rise s", (c.rise_time_s??0).toFixed(2)],
+        ["SSE", (c.steady_state_error??0).toFixed(3)],
+        ["RMSE pos", (e.rmse_position??0).toFixed(4)],
+        ["MAE z", (t.mae_z??0).toFixed(4)],
+        ["Energy", (en.total_energy??0).toFixed(3)],
+        ["Peak power", (en.peak_power??0).toFixed(3)],
+    ].forEach(([title, value]) => {
+        const card = document.createElement("div");
+        card.className = "glass-panel p-3 rounded-xl";
+        const label = document.createElement("p");
+        label.className = "text-[10px] text-slate-400";
+        label.textContent = title;
+        const result = document.createElement("p");
+        result.className = "font-bold text-sky-300 text-sm";
+        result.textContent = value;
+        card.append(label, result);
+        metrics.appendChild(card);
+    });
 
     const series = r.energy?.series || {};
     if (!powerChart) {

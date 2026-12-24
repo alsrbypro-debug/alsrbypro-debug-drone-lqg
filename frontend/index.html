@@ -104,25 +104,52 @@ window.onload = async () => {
         const scopeTag = document.getElementById("scope-tag");
         if (scopeTag) scopeTag.textContent = data.scope === "all" ? "(الكل — مدير)" : "(بياناتي)";
         const tbody = document.getElementById("recent-body");
-        tbody.innerHTML = "";
+        tbody.replaceChildren();
         (data.recent_experiments || []).forEach(r => {
             const tr = document.createElement("tr");
             tr.className = "border-b border-slate-800/60";
-            tr.innerHTML = `
-                <td class="py-3 text-sky-400 font-mono">#${r.id}</td>
-                <td>${r.experiment_name || "-"}</td>
-                <td>${Number(r.mass).toFixed(2)}</td>
-                <td>${Number(r.error_percentage || 0).toFixed(2)}%</td>
-                <td><span class="px-2 py-1 text-xs rounded-full border ${statusBadgeClass(r.status)}">${r.status}</span></td>
-                <td><a class="text-xs text-sky-400" href="charts.html?id=${r.id}">رسوم</a></td>`;
+            const idCell = document.createElement("td");
+            idCell.className = "py-3 text-sky-400 font-mono";
+            idCell.textContent = `#${r.id}`;
+            const nameCell = document.createElement("td");
+            nameCell.textContent = r.experiment_name || "-";
+            const massCell = document.createElement("td");
+            massCell.textContent = Number(r.mass).toFixed(2);
+            const errorCell = document.createElement("td");
+            errorCell.textContent = `${Number(r.error_percentage || 0).toFixed(2)}%`;
+            const statusCell = document.createElement("td");
+            const badge = document.createElement("span");
+            badge.className = `px-2 py-1 text-xs rounded-full border ${statusBadgeClass(r.status)}`;
+            badge.textContent = r.status;
+            statusCell.appendChild(badge);
+            const actionCell = document.createElement("td");
+            const link = document.createElement("a");
+            link.className = "text-xs text-sky-400";
+            link.href = `charts.html?id=${encodeURIComponent(r.id)}`;
+            link.textContent = "رسوم";
+            actionCell.appendChild(link);
+            tr.append(idCell, nameCell, massCell, errorCell, statusCell, actionCell);
             tbody.appendChild(tr);
         });
         if (!(data.recent_experiments || []).length) {
-            tbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-500">لا توجد تجارب بعد</td></tr>`;
+            const row = document.createElement("tr");
+            const cell = document.createElement("td");
+            cell.colSpan = 6;
+            cell.className = "py-6 text-center text-slate-500";
+            cell.textContent = "لا توجد تجارب بعد";
+            row.appendChild(cell);
+            tbody.appendChild(row);
         }
     } catch (err) {
-        document.getElementById("recent-body").innerHTML =
-            `<tr><td colspan="6" class="py-6 text-center text-rose-400">${err.message}</td></tr>`;
+        const tbody = document.getElementById("recent-body");
+        tbody.replaceChildren();
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 6;
+        cell.className = "py-6 text-center text-rose-400";
+        cell.textContent = err.message;
+        row.appendChild(cell);
+        tbody.appendChild(row);
     }
 };
 </script>
