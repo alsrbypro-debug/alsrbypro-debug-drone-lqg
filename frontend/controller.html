@@ -106,14 +106,17 @@ async function saveSetting() {
 async function loadSettings() {
     const data = await apiGet("/api/controller/settings");
     const box = document.getElementById("settings-list");
-    box.innerHTML = "";
+    box.replaceChildren();
     data.settings.forEach(s => {
         const div = document.createElement("div");
         div.className = "flex justify-between gap-2 border border-slate-800 rounded-xl px-3 py-2";
-        div.innerHTML = `<span>#${s.controller_setting_id} — ${s.setting_name}</span>
-            <button class="text-sky-400" onclick='useSetting(${JSON.stringify(s).replace(/'/g, "")})'>استخدام</button>`;
-        // safer approach:
-        div.querySelector("button").onclick = () => useSetting(s);
+        const label = document.createElement("span");
+        label.textContent = `#${s.controller_setting_id} — ${s.setting_name}`;
+        const button = document.createElement("button");
+        button.className = "text-sky-400";
+        button.textContent = "استخدام";
+        button.onclick = () => useSetting(s);
+        div.append(label, button);
         box.appendChild(div);
     });
 }
