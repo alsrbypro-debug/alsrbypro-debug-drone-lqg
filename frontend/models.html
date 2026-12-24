@@ -59,32 +59,50 @@ async function loadModels() {
     const data = await apiGet("/api/aircraft/models");
     const list = document.getElementById("models-list");
     const select = document.getElementById("model_select");
-    list.innerHTML = "";
-    select.innerHTML = "";
+    list.replaceChildren();
+    select.replaceChildren();
     data.models.forEach(m => {
-        select.innerHTML += `<option value="${m.aircraft_model_id}">${m.model_name}</option>`;
+        const option = document.createElement("option");
+        option.value = String(m.aircraft_model_id ?? "");
+        option.textContent = m.model_name || "";
+        select.appendChild(option);
         const box = document.createElement("div");
         box.className = "border border-slate-800 rounded-xl p-4";
-        box.innerHTML = `<div class="font-bold text-sky-300">${m.model_name}</div>
-            <p class="text-xs text-slate-500 mb-2">${m.description || ""}</p>
-            ${(m.versions || []).map(v => `
-                <div class="flex flex-wrap justify-between gap-2 py-2 border-t border-slate-800/80 text-xs">
-                    <span>${v.version_name} — m=${v.mass} | L=${v.length||"-"} W=${v.width||"-"} H=${v.height||"-"}</span>
-                    <span class="flex gap-2">
-                        <button type="button" class="text-amber-300 btn-edit">تعديل</button>
-                        <button type="button" class="text-sky-400 btn-use">استخدام</button>
-                    </span>
-                </div>`).join("") || '<p class="text-slate-500 text-xs">لا إصدارات</p>'}`;
-        list.appendChild(box);
-        const rows = box.querySelectorAll(".border-t");
-        (m.versions || []).forEach((v, i) => {
-            const row = rows[i];
-            if (!row) return;
-            const editBtn = row.querySelector(".btn-edit");
-            const useBtn = row.querySelector(".btn-use");
-            if (editBtn) editBtn.onclick = () => fillVersion(v);
-            if (useBtn) useBtn.onclick = () => selectVersion(v.aircraft_version_id, v.mass, v.ixx, v.iyy, v.izz);
+        const title = document.createElement("div");
+        title.className = "font-bold text-sky-300";
+        title.textContent = m.model_name || "";
+        const description = document.createElement("p");
+        description.className = "text-xs text-slate-500 mb-2";
+        description.textContent = m.description || "";
+        box.append(title, description);
+        if (!(m.versions || []).length) {
+            const empty = document.createElement("p");
+            empty.className = "text-slate-500 text-xs";
+            empty.textContent = "لا إصدارات";
+            box.appendChild(empty);
+        }
+        (m.versions || []).forEach(v => {
+            const row = document.createElement("div");
+            row.className = "flex flex-wrap justify-between gap-2 py-2 border-t border-slate-800/80 text-xs";
+            const details = document.createElement("span");
+            details.textContent = `${v.version_name || ""} — m=${v.mass ?? "-"} | L=${v.length || "-"} W=${v.width || "-"} H=${v.height || "-"}`;
+            const actions = document.createElement("span");
+            actions.className = "flex gap-2";
+            const editBtn = document.createElement("button");
+            editBtn.type = "button";
+            editBtn.className = "text-amber-300";
+            editBtn.textContent = "تعديل";
+            editBtn.onclick = () => fillVersion(v);
+            const useBtn = document.createElement("button");
+            useBtn.type = "button";
+            useBtn.className = "text-sky-400";
+            useBtn.textContent = "استخدام";
+            useBtn.onclick = () => selectVersion(v.aircraft_version_id, v.mass, v.ixx, v.iyy, v.izz);
+            actions.append(editBtn, useBtn);
+            row.append(details, actions);
+            box.appendChild(row);
         });
+        list.appendChild(box);
     });
 }
 
