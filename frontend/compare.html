@@ -68,7 +68,6 @@ async function compareNow() {
         experiment_ids: ids,
         save: true,
         comparison_name: "مقارنة من الواجهة",
-        user_name: getSession()?.UserName || "researcher",
         notes: "ExperimentComparisons"
     });
     if (data.comparison_id) {
