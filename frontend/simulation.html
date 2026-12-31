@@ -189,11 +189,27 @@ async function pollTelemetry() {
 }
 
 let _simCamPoll = null;
+let _simCamBusy = false;
+let _simCamObjectUrl = null;
 function startStream() {
     const img = document.getElementById("webots-view");
     const ph = document.getElementById("stream-placeholder");
     // JPEG polling — يعمل في المتصفح وفي شاشة GCS (Qt)
-    const tick = () => { img.src = `${API_URL}/api/webots/frame.jpg?ts=${Date.now()}`; };
+    const tick = async () => {
+        if (_simCamBusy) return;
+        _simCamBusy = true;
+        try {
+            const blob = await apiGetBlob(`/api/webots/frame.jpg?ts=${Date.now()}`);
+            const nextUrl = URL.createObjectURL(blob);
+            img.src = nextUrl;
+            img.dataset.streaming = "1";
+            if (_simCamObjectUrl) URL.revokeObjectURL(_simCamObjectUrl);
+            _simCamObjectUrl = nextUrl;
+        } catch {
+        } finally {
+            _simCamBusy = false;
+        }
+    };
     tick();
     if (!_simCamPoll) _simCamPoll = setInterval(tick, 120);
     img.classList.remove("hidden");
@@ -217,8 +233,7 @@ async function startWebots() {
     }
     const data = await apiPost("/api/webots/start", {
         target_z: z,
-        experiment_name: document.getElementById("exp_name").value,
-        user_name: getSession()?.UserName || "researcher"
+        experiment_name: document.getElementById("exp_name").value
     });
     if (data.last_error) {
         document.getElementById("sim-msg").textContent = data.last_error;
@@ -260,7 +275,7 @@ async function startWebots() {
 
 async function stopWebots() {
     document.getElementById("out-status").innerText = "إيقاف...";
-    const data = await apiPost(`/api/webots/stop?save=true&user_name=${encodeURIComponent(getSession()?.UserName || "researcher")}&experiment_name=${encodeURIComponent(document.getElementById("exp_name").value)}`, {});
+    const data = await apiPost(`/api/webots/stop?save=true&experiment_name=${encodeURIComponent(document.getElementById("exp_name").value)}`, {});
     if (telemetryTimer) clearInterval(telemetryTimer);
     document.getElementById("out-id").innerText = data.experiment_id ? "#" + data.experiment_id : "-";
     document.getElementById("out-status").innerText = "متوقف";
@@ -283,7 +298,6 @@ async function runNumeric() {
         x_ref: [0,0,targetZ,0,0,0,0,0,0,0,0,0],
         save: true,
         experiment_name: document.getElementById("exp_name").value,
-        user_name: getSession()?.UserName || "researcher",
         aircraft_version_id: versionId ? parseInt(versionId) : null,
         controller_setting_id: settingId ? parseInt(settingId) : null,
         wind: [
@@ -342,7 +356,7 @@ window.onload = async () => {
                 const s = await apiGet("/api/webots/telemetry");
                 if (s.controller_connected || s.controller_running || s.has_frame || s.webots_alive) {
                     const img = document.getElementById("webots-view");
-                    if (img.classList.contains("hidden") || !img.src.includes("frame.jpg")) startStream();
+                    if (img.classList.contains("hidden") || img.dataset.streaming !== "1") startStream();
                     document.getElementById("stream-badge").innerText = s.has_frame
                         ? "بث مباشر"
                         : (s.controller_running || s.controller_connected ? "بانتظار صورة — ▶ في Webots" : "offline");
