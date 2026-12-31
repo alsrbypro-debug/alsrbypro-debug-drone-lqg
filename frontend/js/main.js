@@ -89,7 +89,7 @@ function clearSession() {
 function requireAuth(activePage) {
     if (activePage === "login") return true;
     const session = getSession();
-    if (!session) {
+    if (!session?.access_token) {
         window.location.href = "login.html";
         return false;
     }
@@ -130,7 +130,7 @@ function formatApiDetail(detail) {
 function authHeaders(extra = {}) {
     const session = getSession();
     const headers = { ...extra };
-    if (session?.UserName) headers["X-User-Name"] = session.UserName;
+    if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
     return headers;
 }
 
@@ -152,6 +152,15 @@ async function apiGet(path) {
         }
         throw err;
     }
+}
+
+async function apiGetBlob(path) {
+    const res = await fetch(`${API_URL}${path}`, { headers: authHeaders() });
+    if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(formatApiDetail(data.detail) || "تعذر تحميل الصورة");
+    }
+    return res.blob();
 }
 
 async function apiPost(path, body) {
