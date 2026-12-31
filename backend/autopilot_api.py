@@ -11,15 +11,19 @@ from typing import Any, Dict, List, Optional
 import json
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from authz import require_authenticated_user, require_permission
 from autopilot_services import get_services
 from autopilot.mission import Waypoint, MissionCommand, MissionItem
 from autopilot.dynamics import DynamicsMode
 from autopilot.navigation import Obstacle, Pose3D
 
-router = APIRouter(tags=["autopilot"])
+router = APIRouter(
+    tags=["autopilot"],
+    dependencies=[Depends(require_authenticated_user)],
+)
 
 
 # ---------- Schemas ----------
@@ -129,17 +133,20 @@ class SimSpeedRequest(BaseModel):
 # ---------- Status / GCS ----------
 
 @router.get("/api/autopilot/status")
-def api_status():
+def api_status(_user=Depends(require_permission("simulation.read"))):
     return get_services().gcs_snapshot()
 
 
 @router.get("/api/gcs/snapshot")
-def api_gcs():
+def api_gcs(_user=Depends(require_permission("simulation.read"))):
     return get_services().gcs_snapshot()
 
 
 @router.get("/api/gcs/logs")
-def api_logs(n: int = 50):
+def api_logs(
+    n: int = 50,
+    _user=Depends(require_permission("simulation.read")),
+):
     svc = get_services()
     return {"logs": svc.logs[-n:], "errors": svc.errors[-n:]}
 
@@ -147,24 +154,30 @@ def api_logs(n: int = 50):
 # ---------- Soft sim ----------
 
 @router.post("/api/sim/start")
-def api_sim_start(req: SoftSimStart):
+def api_sim_start(
+    req: SoftSimStart,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     svc.sim_speed = max(0.1, min(req.sim_speed, 10.0))
     return svc.start_soft_sim(target_z=req.target_z, reset=req.reset)
 
 
 @router.post("/api/sim/stop")
-def api_sim_stop():
+def api_sim_stop(_user=Depends(require_permission("simulation.run"))):
     return get_services().stop_soft_sim()
 
 
 @router.post("/api/sim/step")
-def api_sim_step():
+def api_sim_step(_user=Depends(require_permission("simulation.run"))):
     return get_services().step_once()
 
 
 @router.post("/api/sim/speed")
-def api_sim_speed(req: SimSpeedRequest):
+def api_sim_speed(
+    req: SimSpeedRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     svc.sim_speed = max(0.1, min(req.speed, 10.0))
     return {"sim_speed": svc.sim_speed}
@@ -173,7 +186,10 @@ def api_sim_speed(req: SimSpeedRequest):
 # ---------- Estimators ----------
 
 @router.post("/api/estimators/select")
-def api_est_select(req: NameRequest):
+def api_est_select(
+    req: NameRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     try:
         get_services().estimators.set_active(req.name)
         get_services()._sync_estimator_model()
@@ -183,19 +199,22 @@ def api_est_select(req: NameRequest):
 
 
 @router.post("/api/estimators/fusion")
-def api_est_fusion(req: FusionModeRequest):
+def api_est_fusion(
+    req: FusionModeRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     get_services().estimators.fusion_mode = req.mode
     return {"fusion_mode": req.mode}
 
 
 @router.get("/api/estimators/estimate")
-def api_est_get():
+def api_est_get(_user=Depends(require_permission("simulation.read"))):
     svc = get_services()
     return svc.last_estimate or svc.estimators.get().get_estimate().to_dict()
 
 
 @router.get("/api/estimators/history")
-def api_est_history():
+def api_est_history(_user=Depends(require_permission("simulation.read"))):
     svc = get_services()
     return {
         "time": svc.history_t[-200:],
@@ -207,12 +226,15 @@ def api_est_history():
 # ---------- Dynamics ----------
 
 @router.get("/api/dynamics")
-def api_dyn_get():
+def api_dyn_get(_user=Depends(require_permission("simulation.read"))):
     return get_services().dynamics.snapshot()
 
 
 @router.post("/api/dynamics/mode")
-def api_dyn_mode(req: DynamicsModeRequest):
+def api_dyn_mode(
+    req: DynamicsModeRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     try:
         get_services().dynamics.set_mode(DynamicsMode(req.mode))
     except ValueError:
@@ -222,7 +244,10 @@ def api_dyn_mode(req: DynamicsModeRequest):
 
 
 @router.post("/api/dynamics/params")
-def api_dyn_params(req: DynamicsParamsRequest):
+def api_dyn_params(
+    req: DynamicsParamsRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     payload = {k: v for k, v in req.model_dump().items() if v is not None}
     get_services().dynamics.update_params(**payload)
     get_services()._sync_estimator_model()
@@ -232,13 +257,16 @@ def api_dyn_params(req: DynamicsParamsRequest):
 # ---------- Controllers ----------
 
 @router.get("/api/controllers")
-def api_ctrl_list():
+def api_ctrl_list(_user=Depends(require_permission("controller.read"))):
     svc = get_services()
     return {"controllers": svc.controllers.list_controllers(), "active": svc.controllers.active}
 
 
 @router.post("/api/controllers/select")
-def api_ctrl_select(req: ControllerSelect):
+def api_ctrl_select(
+    req: ControllerSelect,
+    _user=Depends(require_permission("simulation.run")),
+):
     try:
         get_services().controllers.set_active(req.name)
     except KeyError:
@@ -248,19 +276,25 @@ def api_ctrl_select(req: ControllerSelect):
 
 
 @router.post("/api/controllers/compare")
-def api_ctrl_compare(req: CompareControllersRequest):
+def api_ctrl_compare(
+    req: CompareControllersRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     return get_services().compare_controllers_run(req.names, req.time_span, req.target_z)
 
 
 # ---------- Mission ----------
 
 @router.get("/api/missions")
-def api_missions():
+def api_missions(_user=Depends(require_permission("simulation.read"))):
     return get_services().missions.status()
 
 
 @router.post("/api/missions/create")
-def api_mission_create(req: MissionCreateRequest):
+def api_mission_create(
+    req: MissionCreateRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     m = svc.missions.create(req.name)
     m.items.append(MissionItem(command=MissionCommand.TAKEOFF, params={"z": req.takeoff_z}))
@@ -268,7 +302,10 @@ def api_mission_create(req: MissionCreateRequest):
 
 
 @router.post("/api/missions/waypoint")
-def api_mission_wp(req: WaypointRequest):
+def api_mission_wp(
+    req: WaypointRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     if req.mission_id not in svc.missions.missions:
         raise HTTPException(404, "mission not found")
@@ -280,7 +317,10 @@ def api_mission_wp(req: WaypointRequest):
 
 
 @router.post("/api/missions/start")
-def api_mission_start(req: MissionIdRequest):
+def api_mission_start(
+    req: MissionIdRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     svc = get_services()
     if req.mission_id not in svc.missions.missions:
         raise HTTPException(404, "mission not found")
@@ -302,31 +342,37 @@ def api_mission_start(req: MissionIdRequest):
 
 
 @router.post("/api/missions/pause")
-def api_mission_pause():
+def api_mission_pause(_user=Depends(require_permission("simulation.run"))):
     get_services().missions.pause()
     return get_services().missions.status()
 
 
 @router.post("/api/missions/resume")
-def api_mission_resume():
+def api_mission_resume(_user=Depends(require_permission("simulation.run"))):
     get_services().missions.resume()
     return get_services().missions.status()
 
 
 @router.post("/api/missions/abort")
-def api_mission_abort():
+def api_mission_abort(_user=Depends(require_permission("simulation.run"))):
     get_services().missions.abort()
     return get_services().missions.status()
 
 
 @router.post("/api/missions/save")
-def api_mission_save(req: MissionIdRequest):
+def api_mission_save(
+    req: MissionIdRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     path = get_services().missions.save(req.mission_id)
     return {"path": str(path)}
 
 
 @router.post("/api/missions/load")
-def api_mission_load(path: str):
+def api_mission_load(
+    path: str,
+    _user=Depends(require_permission("simulation.run")),
+):
     p = Path(path)
     if not p.exists():
         raise HTTPException(404, "file not found")
@@ -335,29 +381,35 @@ def api_mission_load(path: str):
 
 
 @router.post("/api/goto")
-def api_goto(req: GotoRequest):
+def api_goto(
+    req: GotoRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     return get_services().goto(req.x, req.y, req.z, req.yaw)
 
 
 @router.post("/api/rtl")
-def api_rtl():
+def api_rtl(_user=Depends(require_permission("simulation.run"))):
     return get_services().rtl()
 
 
 @router.post("/api/emergency_stop")
-def api_estop():
+def api_estop(_user=Depends(require_permission("simulation.run"))):
     return get_services().emergency_stop()
 
 
 # ---------- Navigation ----------
 
 @router.get("/api/navigation")
-def api_nav():
+def api_nav(_user=Depends(require_permission("simulation.read"))):
     return get_services().navigation.status()
 
 
 @router.post("/api/navigation/obstacle")
-def api_nav_obs(req: ObstacleRequest):
+def api_nav_obs(
+    req: ObstacleRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     get_services().navigation.add_obstacle(
         Obstacle(req.x, req.y, req.radius, req.z_min, req.z_max, req.name)
     )
@@ -365,7 +417,10 @@ def api_nav_obs(req: ObstacleRequest):
 
 
 @router.post("/api/navigation/geofence")
-def api_nav_geo(req: GeofenceRequest):
+def api_nav_geo(
+    req: GeofenceRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     nav = get_services().navigation
     from autopilot.navigation import Geofence
 
@@ -376,7 +431,10 @@ def api_nav_geo(req: GeofenceRequest):
 
 
 @router.post("/api/navigation/home")
-def api_nav_home(req: GotoRequest):
+def api_nav_home(
+    req: GotoRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     get_services().navigation.set_home(Pose3D(req.x, req.y, req.z or 0.0, req.yaw))
     return get_services().navigation.status()
 
@@ -384,7 +442,7 @@ def api_nav_home(req: GotoRequest):
 # ---------- Environment ----------
 
 @router.get("/api/environment")
-def api_env_get():
+def api_env_get(_user=Depends(require_permission("simulation.read"))):
     return get_services().environment.state.to_dict()
 
 
@@ -441,7 +499,10 @@ def _push_environment_to_webots(extra: Optional[dict] = None) -> dict:
 
 
 @router.post("/api/environment")
-def api_env_set(req: EnvironmentUpdate):
+def api_env_set(
+    req: EnvironmentUpdate,
+    _user=Depends(require_permission("environment.write")),
+):
     payload = {k: v for k, v in req.model_dump().items() if v is not None}
     if "time_of_day_h" in payload:
         get_services().environment.set_time_of_day(payload.pop("time_of_day_h"))
@@ -481,7 +542,10 @@ def api_env_set(req: EnvironmentUpdate):
 
 
 @router.post("/api/environment/disturbance")
-def api_env_dist(scale: float = 1.0):
+def api_env_dist(
+    scale: float = 1.0,
+    _user=Depends(require_permission("environment.write")),
+):
     st = get_services().environment.inject_random_disturbance(scale)
     out = st.to_dict()
     out.update(_push_environment_to_webots())
@@ -491,35 +555,41 @@ def api_env_dist(scale: float = 1.0):
 # ---------- Telemetry ----------
 
 @router.post("/api/telemetry/start")
-def api_tel_start():
+def api_tel_start(_user=Depends(require_permission("simulation.run"))):
     sid = get_services().telemetry.start()
     return {"session_id": sid, "recording": True}
 
 
 @router.post("/api/telemetry/stop")
-def api_tel_stop():
+def api_tel_stop(_user=Depends(require_permission("simulation.run"))):
     return get_services().telemetry.stop()
 
 
 @router.get("/api/telemetry/latest")
-def api_tel_latest(n: int = 20):
+def api_tel_latest(
+    n: int = 20,
+    _user=Depends(require_permission("simulation.read")),
+):
     return {"frames": get_services().telemetry.latest(n)}
 
 
 @router.post("/api/telemetry/export/json")
-def api_tel_json():
+def api_tel_json(_user=Depends(require_permission("simulation.run"))):
     path = get_services().telemetry.export_json()
     return {"path": str(path)}
 
 
 @router.post("/api/telemetry/export/csv")
-def api_tel_csv():
+def api_tel_csv(_user=Depends(require_permission("simulation.run"))):
     path = get_services().telemetry.export_csv()
     return {"path": str(path)}
 
 
 @router.post("/api/telemetry/replay/load")
-def api_tel_replay_load(path: str):
+def api_tel_replay_load(
+    path: str,
+    _user=Depends(require_permission("simulation.run")),
+):
     p = Path(path)
     if not p.exists():
         raise HTTPException(404, "file not found")
@@ -528,7 +598,7 @@ def api_tel_replay_load(path: str):
 
 
 @router.get("/api/telemetry/replay/next")
-def api_tel_replay_next():
+def api_tel_replay_next(_user=Depends(require_permission("simulation.read"))):
     frame = get_services().telemetry.replay_next()
     return {"frame": frame, "status": get_services().telemetry.replay_status()}
 
@@ -536,10 +606,13 @@ def api_tel_replay_next():
 # ---------- Analysis ----------
 
 @router.get("/api/analysis/full")
-def api_analysis_full():
+def api_analysis_full(_user=Depends(require_permission("simulation.read"))):
     return get_services().build_full_analysis()
 
 
 @router.post("/api/analysis/controllers")
-def api_analysis_ctrl(req: CompareControllersRequest):
+def api_analysis_ctrl(
+    req: CompareControllersRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     return get_services().compare_controllers_run(req.names, req.time_span, req.target_z)

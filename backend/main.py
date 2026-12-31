@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException, Depends, Request, Header
+from fastapi import FastAPI, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse
@@ -35,9 +35,13 @@ from db import (
     create_user_account,
     list_roles,
     user_can_access_experiment,
-    get_user_by_username,
 )
-from authz import require_permission
+from authz import (
+    SESSION_TTL_SECONDS,
+    issue_session_token,
+    require_authenticated_user,
+    require_permission,
+)
 from webots_bridge import bridge
 from autopilot_services import get_services
 from autopilot_api import router as autopilot_router
@@ -53,10 +57,10 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=["http://127.0.0.1:8000", "http://localhost:8000"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -156,15 +160,9 @@ class AdminCreateUserRequest(BaseModel):
     license_no: str = ""
 
 
-def _viewer_scope(x_user_name: Optional[str] = Header(default=None, alias="X-User-Name")):
-    username = (x_user_name or "").strip() or None
-    if not username:
-        return {"username": None, "as_admin": False, "user": None}
-    user = get_user_by_username(username)
-    if not user:
-        return {"username": username, "as_admin": False, "user": None}
+def _viewer_scope(user=Depends(require_authenticated_user)):
     return {
-        "username": username,
+        "username": user["UserName"],
         "as_admin": user.get("RoleName") == "Admin",
         "user": user,
     }
@@ -225,6 +223,7 @@ class ProfileUpdate(BaseModel):
     full_name: Optional[str] = None
     email: Optional[str] = None
     password: Optional[str] = None
+    current_password: Optional[str] = None
 
 
 class WebotsStartRequest(BaseModel):
@@ -303,7 +302,13 @@ def login(req: LoginRequest):
     user = authenticate_user(req.username, req.password)
     if not user:
         raise HTTPException(status_code=401, detail="اسم المستخدم أو كلمة المرور غير صحيحة")
-    return {"status": "ok", "user": user}
+    return {
+        "status": "ok",
+        "user": user,
+        "access_token": issue_session_token(user),
+        "token_type": "bearer",
+        "expires_in": SESSION_TTL_SECONDS,
+    }
 
 
 @app.get("/api/auth/roles")
@@ -334,7 +339,10 @@ def api_register(req: RegisterRequest):
 
 
 @app.get("/api/dashboard/stats")
-def dashboard_stats(scope=Depends(_viewer_scope)):
+def dashboard_stats(
+    scope=Depends(_viewer_scope),
+    _user=Depends(require_permission("simulation.read")),
+):
     return get_dashboard_stats(
         owner_username=scope.get("username"),
         as_admin=bool(scope.get("as_admin")),
@@ -342,7 +350,10 @@ def dashboard_stats(scope=Depends(_viewer_scope)):
 
 
 @app.post("/api/drone/matrices")
-def get_drone_matrices(params: DroneParameters):
+def get_drone_matrices(
+    params: DroneParameters,
+    _user=Depends(require_permission("controller.read")),
+):
     try:
         drone = _build_drone(params)
         A, B, C, D = drone.get_state_space()
@@ -522,7 +533,7 @@ def run_simulation(
                 l_gain=controller.L.tolist(),
                 experiment_name=req.experiment_name or f"LQG Hover Z={req.x_ref[2]:.2f}m",
                 description=f"x_ref_z={req.x_ref[2]} wind={wind}",
-                user_name=req.user_name,
+                user_name=_user["UserName"],
                 aircraft_version_id=req.aircraft_version_id,
                 controller_setting_id=req.controller_setting_id,
                 disturbances=dist_payload,
@@ -544,7 +555,7 @@ def run_simulation(
 # ---------- Aircraft ----------
 
 @app.get("/api/aircraft/models")
-def api_list_aircraft():
+def api_list_aircraft(_user=Depends(require_permission("models.read"))):
     return {"models": list_aircraft_models()}
 
 
@@ -608,7 +619,10 @@ def api_update_aircraft_version(
 
 
 @app.get("/api/aircraft/versions/{version_id}")
-def api_get_version(version_id: int):
+def api_get_version(
+    version_id: int,
+    _user=Depends(require_permission("models.read")),
+):
     ver = get_aircraft_version(version_id)
     if not ver:
         raise HTTPException(status_code=404, detail="الإصدار غير موجود")
@@ -618,12 +632,15 @@ def api_get_version(version_id: int):
 # ---------- Controller settings ----------
 
 @app.get("/api/controller/settings")
-def api_list_settings():
+def api_list_settings(_user=Depends(require_permission("controller.read"))):
     return {"settings": list_controller_settings()}
 
 
 @app.get("/api/controller/settings/{setting_id}")
-def api_get_setting(setting_id: int):
+def api_get_setting(
+    setting_id: int,
+    _user=Depends(require_permission("controller.read")),
+):
     st = get_controller_setting(setting_id)
     if not st:
         raise HTTPException(status_code=404, detail="الإعداد غير موجود")
@@ -673,7 +690,11 @@ def api_create_setting(
 # ---------- Experiments / Reports / Compare ----------
 
 @app.get("/api/simulations")
-def get_simulations(limit: int = 50, scope=Depends(_viewer_scope)):
+def get_simulations(
+    limit: int = 50,
+    scope=Depends(_viewer_scope),
+    _user=Depends(require_permission("simulation.read")),
+):
     try:
         return {
             "runs": list_simulation_runs(
@@ -688,12 +709,16 @@ def get_simulations(limit: int = 50, scope=Depends(_viewer_scope)):
 
 
 @app.get("/api/simulations/{run_id}")
-def get_simulation_details(run_id: int, scope=Depends(_viewer_scope)):
+def get_simulation_details(
+    run_id: int,
+    scope=Depends(_viewer_scope),
+    _user=Depends(require_permission("simulation.read")),
+):
     run = get_simulation_run(run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="السجل غير موجود")
     owner = (run.get("user") or {}).get("user_name")
-    if not scope.get("as_admin") and scope.get("username") and owner != scope.get("username"):
+    if not scope.get("as_admin") and owner != scope.get("username"):
         raise HTTPException(status_code=403, detail="هذه التجربة تخص مستخدمًا آخر")
     return run
 
@@ -718,7 +743,7 @@ def api_compare(
     if req.save and len(req.experiment_ids) >= 2:
         try:
             comparison_id = create_experiment_comparison(
-                user_name=req.user_name or (scope.get("username") or "researcher"),
+                user_name=scope["username"],
                 comparison_name=req.comparison_name,
                 experiment_ids=req.experiment_ids[:5],
                 notes=req.notes,
@@ -730,7 +755,11 @@ def api_compare(
 
 
 @app.get("/api/reports")
-def api_reports(limit: int = 50, scope=Depends(_viewer_scope)):
+def api_reports(
+    limit: int = 50,
+    scope=Depends(_viewer_scope),
+    _user=Depends(require_permission("reports.read")),
+):
     return {
         "reports": list_reports(
             limit=max(1, min(limit, 200)),
@@ -800,16 +829,23 @@ def api_audit(limit: int = 100, _user=Depends(require_permission("audit.read")))
 
 
 @app.post("/api/users/profile")
-def api_update_profile(req: ProfileUpdate, scope=Depends(_viewer_scope)):
-    if not scope.get("as_admin") and scope.get("user") and scope["user"]["UserID"] != req.user_id:
+def api_update_profile(req: ProfileUpdate, user=Depends(require_authenticated_user)):
+    is_self = user["UserID"] == req.user_id
+    if not is_self and "users.manage" not in (user.get("permissions") or []):
         raise HTTPException(status_code=403, detail="يمكنك تعديل ملفك الشخصي فقط")
+    if req.password:
+        if not req.current_password or not authenticate_user(user["UserName"], req.current_password):
+            raise HTTPException(
+                status_code=403,
+                detail="يلزم تأكيد كلمة المرور الحالية لتغيير كلمة المرور",
+            )
     ok = update_user_profile(
         req.user_id, full_name=req.full_name, email=req.email, password=req.password
     )
     if not ok:
         raise HTTPException(status_code=404, detail="المستخدم غير موجود")
     write_audit_log(
-        user_id=req.user_id,
+        user_id=user["UserID"],
         action="user.profile_update",
         entity_name="Users",
         entity_id=str(req.user_id),
@@ -821,13 +857,13 @@ def api_update_profile(req: ProfileUpdate, scope=Depends(_viewer_scope)):
 # ---------- Webots 3D bridge ----------
 
 @app.get("/api/webots/status")
-def webots_status():
+def webots_status(_user=Depends(require_permission("simulation.read"))):
     bridge.ensure_server()
     return bridge.status()
 
 
 @app.post("/api/webots/reconnect")
-def webots_reconnect():
+def webots_reconnect(_user=Depends(require_permission("simulation.run"))):
     """Ensure :9001 is listening and ask operator to Reload world in Webots."""
     ok = bridge.ensure_server()
     # نبضة للملف حتى يعيد المتحكم المحاولة
@@ -851,7 +887,10 @@ def webots_reconnect():
 
 
 @app.post("/api/webots/start")
-def webots_start(req: WebotsStartRequest):
+def webots_start(
+    req: WebotsStartRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     try:
         # أوقف Soft-Sim حتى لا تتعارض الأرقام مع المجسم 3D
         svc = get_services()
@@ -879,13 +918,18 @@ def webots_start(req: WebotsStartRequest):
         )
         svc.x_ref[0], svc.x_ref[1], svc.x_ref[2] = hx, hy, tz
         svc.log("info", f"Webots 3D started home=({hx},{hy}) z={tz}")
-        return {"status": "started", "physics_source": "webots", "home": [hx, hy, tz], **st, "meta": req.model_dump()}
+        meta = req.model_dump()
+        meta["user_name"] = _user["UserName"]
+        return {"status": "started", "physics_source": "webots", "home": [hx, hy, tz], **st, "meta": meta}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"تعذر تشغيل Webots: {e}")
 
 
 @app.post("/api/webots/command")
-def webots_command(req: WebotsCommandRequest):
+def webots_command(
+    req: WebotsCommandRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     # لا تستبدل X/Y بـ 0 عند إرسال target_z فقط (كان هذا يسحب الطائرة لخارج المنطقة)
     tx = float(req.target_x) if req.target_x is not None else float(bridge.target_x)
     ty = float(req.target_y) if req.target_y is not None else float(bridge.target_y)
@@ -904,7 +948,10 @@ def webots_command(req: WebotsCommandRequest):
 
 
 @app.post("/api/webots/camera")
-def webots_camera(req: WebotsCameraRequest):
+def webots_camera(
+    req: WebotsCameraRequest,
+    _user=Depends(require_permission("simulation.run")),
+):
     """Switch onboard gimbal camera preset via flight_command file bus (+ TCP)."""
     cam = (req.camera or "front").lower().strip()
     allowed = {"front", "down", "oblique", "left", "right", "rear"}
@@ -932,7 +979,7 @@ def webots_camera(req: WebotsCameraRequest):
 
 
 @app.get("/api/webots/frame.jpg")
-def webots_frame_jpg():
+def webots_frame_jpg(_user=Depends(require_permission("simulation.read"))):
     """Single JPEG frame — reliable for Qt WebEngine / polling (preferred over MJPEG)."""
     from fastapi.responses import Response
 
@@ -964,7 +1011,12 @@ def webots_frame_jpg():
 
 
 @app.post("/api/webots/stop")
-def webots_stop(save: bool = True, user_name: str = "researcher", experiment_name: str = "Webots LQG Hover"):
+def webots_stop(
+    save: bool = True,
+    user_name: str = "researcher",
+    experiment_name: str = "Webots LQG Hover",
+    _user=Depends(require_permission("simulation.run")),
+):
     hist = bridge.get_history_for_save()
     st = bridge.stop()
     run_id = None
@@ -993,7 +1045,7 @@ def webots_stop(save: bool = True, user_name: str = "researcher", experiment_nam
                 time_vector=hist["time"],
                 experiment_name=experiment_name,
                 description=f"x_ref_z={z} engine=webots",
-                user_name=user_name,
+                user_name=_user["UserName"],
             )
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"توقفت الجلسة لكن فشل الحفظ: {e}")
@@ -1001,12 +1053,12 @@ def webots_stop(save: bool = True, user_name: str = "researcher", experiment_nam
 
 
 @app.get("/api/webots/telemetry")
-def webots_telemetry():
+def webots_telemetry(_user=Depends(require_permission("simulation.read"))):
     return bridge.status()
 
 
 @app.get("/api/webots/stream")
-def webots_stream():
+def webots_stream(_user=Depends(require_permission("simulation.read"))):
     from fastapi.responses import StreamingResponse
     import time as _time
 
@@ -1043,12 +1095,12 @@ class SensorTruthRequest(BaseModel):
 
 
 @app.get("/api/sensors")
-def api_sensors_list():
+def api_sensors_list(_user=Depends(require_permission("simulation.read"))):
     return {"sensors": get_services().sensors.list_sensors()}
 
 
 @app.get("/api/sensors/snapshot")
-def api_sensors_snapshot():
+def api_sensors_snapshot(_user=Depends(require_permission("simulation.read"))):
     # If Webots is live, also refresh from last telemetry
     tel = bridge.latest_telemetry or {}
     if tel:
@@ -1062,12 +1114,19 @@ def api_sensors_snapshot():
 
 
 @app.get("/api/sensors/{name}/history")
-def api_sensor_history(name: str, n: int = 50):
+def api_sensor_history(
+    name: str,
+    n: int = 50,
+    _user=Depends(require_permission("simulation.read")),
+):
     return {"name": name, "history": get_services().sensors.get_history(name, n=max(1, min(n, 500)))}
 
 
 @app.post("/api/sensors/toggle")
-def api_sensor_toggle(req: SensorToggleRequest):
+def api_sensor_toggle(
+    req: SensorToggleRequest,
+    _user=Depends(require_permission("environment.write")),
+):
     ok = get_services().sensors.set_enabled(req.name, req.enabled)
     if not ok:
         raise HTTPException(status_code=404, detail="sensor not found")
@@ -1075,7 +1134,10 @@ def api_sensor_toggle(req: SensorToggleRequest):
 
 
 @app.post("/api/sensors/calibrate")
-def api_sensor_calibrate(req: SensorCalibrateRequest):
+def api_sensor_calibrate(
+    req: SensorCalibrateRequest,
+    _user=Depends(require_permission("environment.write")),
+):
     diag = get_services().sensors.calibrate(req.name)
     if diag is None:
         raise HTTPException(status_code=404, detail="sensor not found")
@@ -1083,7 +1145,10 @@ def api_sensor_calibrate(req: SensorCalibrateRequest):
 
 
 @app.post("/api/sensors/feed")
-def api_sensor_feed(req: SensorTruthRequest):
+def api_sensor_feed(
+    req: SensorTruthRequest,
+    _user=Depends(require_permission("environment.write")),
+):
     published = get_services().sensors.feed_truth(req.truth, timestamp=req.timestamp)
     return {"published": len(published), "snapshot": get_services().sensors.snapshot()}
 

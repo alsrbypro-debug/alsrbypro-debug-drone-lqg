@@ -327,10 +327,26 @@ async function exportTel(kind) {
     document.getElementById("telInfo").textContent = "Exported: " + r.path;
 }
 let _camPoll = null;
+let _camBusy = false;
+let _camObjectUrl = null;
 function startCam() {
     // Qt WebEngine غالباً لا يعرض MJPEG — نحدّث صورة JPEG كل ~120ms من ملف Webots
     const img = document.getElementById("cam");
-    const tick = () => { img.src = API_URL + "/api/webots/frame.jpg?ts=" + Date.now(); };
+    const tick = async () => {
+        if (_camBusy) return;
+        _camBusy = true;
+        try {
+            const blob = await apiGetBlob("/api/webots/frame.jpg?ts=" + Date.now());
+            const nextUrl = URL.createObjectURL(blob);
+            img.src = nextUrl;
+            img.dataset.streaming = "1";
+            if (_camObjectUrl) URL.revokeObjectURL(_camObjectUrl);
+            _camObjectUrl = nextUrl;
+        } catch {
+        } finally {
+            _camBusy = false;
+        }
+    };
     tick();
     if (_camPoll) return; // already polling
     _camPoll = setInterval(tick, 120);
@@ -476,7 +492,7 @@ async function refresh() {
         altChart.data.datasets[1].data = altBuf.zh;
         altChart.update();
 
-        if (src === "webots" && !document.getElementById("cam").src.includes("frame.jpg")) {
+        if (src === "webots" && document.getElementById("cam").dataset.streaming !== "1") {
             startCam();
         }
     } catch (err) {

@@ -16,6 +16,7 @@
             <p class="text-xs text-slate-400">بياناتك الخاصة في قاعدة البيانات</p>
             <input id="full_name" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="الاسم الكامل">
             <input id="email" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="البريد">
+            <input id="current_password" type="password" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="كلمة المرور الحالية (مطلوبة لتغيير كلمة المرور)">
             <input id="password" type="password" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 text-sm" placeholder="كلمة مرور جديدة (اختياري)">
             <button onclick="saveProfile()" class="w-full glow-button text-white font-bold py-2.5 rounded-xl text-sm">حفظ الملف</button>
             <p id="profile-msg" class="text-xs text-slate-400"></p>
@@ -129,7 +130,8 @@ async function saveProfile() {
             user_id: session.UserID,
             full_name: document.getElementById("full_name").value,
             email: document.getElementById("email").value,
-            password: document.getElementById("password").value || null
+            password: document.getElementById("password").value || null,
+            current_password: document.getElementById("current_password").value || null
         });
         setSession({
             ...session,

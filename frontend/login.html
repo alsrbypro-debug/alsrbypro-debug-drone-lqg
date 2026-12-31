@@ -56,7 +56,7 @@
             box.classList.remove("hidden");
         }
 
-        if (getSession() && window.location.protocol !== "file:") {
+        if (getSession()?.access_token && window.location.protocol !== "file:") {
             window.location.href = "index.html";
         }
 
@@ -74,7 +74,7 @@
                     username: document.getElementById("username").value.trim(),
                     password: document.getElementById("password").value
                 });
-                setSession(data.user);
+                setSession({ ...data.user, access_token: data.access_token });
                 window.location.href = "index.html";
             } catch (err) {
                 box.textContent = err.message;
